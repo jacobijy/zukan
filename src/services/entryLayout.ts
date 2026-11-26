@@ -3,7 +3,8 @@
  *
  * ## 版本共识
  *
- * 布局 JSON（`src/static/config/entry-layout.json`）自带 `version`：
+ * 布局 JSON（`src/static/config/entry-layout.json`）自带 `version`，格式
+ * **`x.xxxx`**（如 `1.0000`，末四位为递增段）：
  * - 程序包内置一份，作为首屏 / 离线兜底；
  * - 拉到的远端布局持久化到 uni storage，跨启动复用；
  * - 服务器资源在 `/assets/config/entry-layout.version.json` 只提供 `{ version }`。
@@ -27,9 +28,20 @@ import bundledLayout from '@/static/config/entry-layout.json';
 
 /** 一份完整布局（本地缓存 / 程序包 / 远端共用的 JSON shape） */
 export interface EntryLayoutJson {
-    version: number;
+    version: string;
     features: EntrySectionConfig[];
     data: EntrySectionConfig[];
+}
+
+/** 版本号格式 `x.xxxx`（如 `1.0000`）：字符串保存，避免 JSON 数字丢掉末尾的 0 */
+const VERSION_PATTERN = /^\d+\.\d{4}$/;
+
+const isVersion = (v: unknown): v is string => typeof v === 'string' && VERSION_PATTERN.test(v);
+
+/** 版本排序值：主段与四位小数段分别按数字比较（`9.9999 < 10.0000`） */
+function versionRank(v: string): number {
+    const [major = '0', minor = '0'] = v.split('.');
+    return Number(major) * 10_000 + Number(minor);
 }
 
 /** 服务器资源路径（后端 `assets/public/config/` 下的文件，走根路径 `/assets`） */
@@ -70,7 +82,7 @@ function parseSections(raw: unknown): EntrySectionConfig[] | null {
 export function parseEntryLayout(raw: unknown): EntryLayoutJson | null {
     if (!isRecord(raw)) return null;
     const { version } = raw;
-    if (typeof version !== 'number' || !Number.isFinite(version)) return null;
+    if (!isVersion(version)) return null;
     const features = parseSections(raw.features);
     const data = parseSections(raw.data);
     if (!features || !data) return null;
@@ -97,7 +109,7 @@ function persistLayout(layout: EntryLayoutJson): void {
 }
 
 const BUNDLED_LAYOUT: EntryLayoutJson = parseEntryLayout(bundledLayout) ?? {
-    version: 0,
+    version: '0.0000',
     features: [],
     data: [],
 };
@@ -105,7 +117,7 @@ const BUNDLED_LAYOUT: EntryLayoutJson = parseEntryLayout(bundledLayout) ?? {
 /** 本地优先：缓存版本更高时用缓存（程序包升级带回更新的内置布局时，内置胜出） */
 function pickBestLocalLayout(): EntryLayoutJson {
     const cached = readCachedLayout();
-    return cached && cached.version > BUNDLED_LAYOUT.version ? cached : BUNDLED_LAYOUT;
+    return cached && versionRank(cached.version) > versionRank(BUNDLED_LAYOUT.version) ? cached : BUNDLED_LAYOUT;
 }
 
 function applyLayout(layout: EntryLayoutJson): void {
@@ -147,8 +159,8 @@ async function syncLayout(): Promise<void> {
     const local = pickBestLocalLayout();
     try {
         const meta = await fetchAssetJson<unknown>(`${REMOTE_VERSION_PATH}?t=${Date.now()}`);
-        const remoteVersion = isRecord(meta) && typeof meta.version === 'number' ? meta.version : null;
-        if (remoteVersion === null) throw new Error('版本文件缺少合法的 version');
+        const remoteVersion = isRecord(meta) && isVersion(meta.version) ? meta.version : null;
+        if (remoteVersion === null) throw new Error('版本文件缺少合法的 version（x.xxxx）');
 
         if (remoteVersion === local.version) {
             applyLayout(local);

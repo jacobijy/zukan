@@ -41,7 +41,8 @@
 - **功能 / 资料页入口卡片走「注册表 + 布局 JSON」**：条目内容在
   `src/constants/entryConfig.ts` 的 `ENTRY_REGISTRY` 只定义一次，分区组成与顺序在
   `src/static/config/entry-layout.json`（按 key 引用，自由组合），页面不要硬编码列表；
-  远端更新按版本共识走 `src/services/entryLayout.ts`（本地优先、版本不一致才下载）。
+  远端更新按版本共识走 `src/services/entryLayout.ts`（版本号 `x.xxxx`，本地优先、
+  版本不一致才下载）。
 - **展示编号（NO.xxx）走 `dexNumber(p)`（`src/utils/helpers.ts`，= `speciesId ?? id`）**：
   其他形态显示本体全国编号，不能直接 `padStart(p.id)` 露出 10001+ 的形态内部 id；
   图片请求 / 路由 / 收藏 id 仍用 pokemon id。详见 [docs/data/bundle-decode.md](docs/data/bundle-decode.md)。

@@ -20,8 +20,8 @@ describe('entryConfig 注册表', () => {
 });
 
 describe('内置布局 entry-layout.json', () => {
-    it('版本号为非负整数，两页分区数组都存在', () => {
-        expect(Number.isInteger(layout.version)).toBe(true);
+    it('版本号为 x.xxxx 字符串，两页分区数组都存在', () => {
+        expect(layout.version).toMatch(/^\d+\.\d{4}$/);
         expect(Array.isArray(layout.features)).toBe(true);
         expect(Array.isArray(layout.data)).toBe(true);
     });
