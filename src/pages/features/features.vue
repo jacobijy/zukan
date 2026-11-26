@@ -22,17 +22,24 @@
 </template>
 
 <script lang="ts" setup>
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import TabPageShell from "@/components/shared/TabPageShell.vue";
-import { navigateToAuto } from "@/utils/navigation";
-import ListRow from "@/components/shared/ListRow.vue";
+import TabPageShell from '@/components/shared/TabPageShell.vue';
+import { navigateToAuto } from '@/utils/navigation';
+import ListRow from '@/components/shared/ListRow.vue';
 import HubIcon from '@/components/shared/HubIcon.vue';
-import { FEATURE_SECTIONS, resolveSections, type EntryCountMeta } from '@/constants/entryConfig';
+import type { EntryCountMeta } from '@/constants/entryConfig';
+import { featureSections, ensureEntryLayoutLoaded } from '@/services/entryLayout';
 
 const { t } = useI18n();
 
-/** 功能页单分区（配置见 src/constants/entryConfig.ts，条目 key 自由组合） */
-const toolsSection = resolveSections(FEATURE_SECTIONS)[0];
+// 布局来自 entry-layout.json：先本地（缓存/内置）渲染，远端版本更新后自动替换
+void ensureEntryLayoutLoaded();
+
+/** 功能页单分区「常用工具」；远端布局异常为空时给一个空壳，模板不用判空 */
+const toolsSection = computed(
+    () => featureSections.value[0] ?? { key: 'tools', labelKey: 'features.sectionTools', rows: [] },
+);
 
 /** 功能页第三列都是 i18n key；计数型兜底为空（功能页不使用） */
 const metaText = (m: string | EntryCountMeta | undefined): string => (typeof m === 'string' ? t(m) : '');

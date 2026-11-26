@@ -1,0 +1,19 @@
+{
+    "version": 1,
+    "features": [
+        {
+            "key": "tools",
+            "labelKey": "features.sectionTools",
+            "rows": ["calc", "statcalc", "simulate", "teams", "templates", "stats", "notice"]
+        }
+    ],
+    "data": [
+        {
+            "key": "overview",
+            "labelKey": "data.sectionOverview",
+            "rows": ["pokemon", "types", "moves", "abilities", "items", "eggGroups"]
+        },
+        { "key": "battle", "labelKey": "data.sectionBattle", "rows": ["battleMeta"] },
+        { "key": "notice", "labelKey": "data.sectionNotice", "rows": ["notice"] }
+    ]
+}

@@ -143,6 +143,12 @@ server {
         proxy_pass http://127.0.0.1:8080;
     }
 
+    # 功能 / 资料页入口卡片布局（明文 JSON）：不反代会落到下方 SPA fallback，
+    # 客户端拿到 index.html 解析失败，只能一直用内置布局。
+    location /assets/config/ {
+        proxy_pass http://127.0.0.1:8080;
+    }
+
     # 后端存活探针：明确反代，不能落到下方 SPA fallback（否则返回 index.html 假 200）
     location = /health {
         proxy_pass http://127.0.0.1:8080;
@@ -165,6 +171,14 @@ server {
   immutable 规则、后端原文分发。
 - `/assets/battle/` 走反代（明文数据要经应用补头）；前端**不走**明文精灵图，`public/` 里
   的图片不必传给前端静态目录。
+- `/assets/config/` 承载入口卡片布局，文件放在后端 `assets/public/config/`：
+  - `entry-layout.json`：完整布局（`version` + `features` / `data` 两组分区；每区
+    `{ key, labelKey, rows }`，`rows` 是前端注册表条目 key，未知 key 会被忽略）。
+    **两页分区数组都必须存在**，否则整份配置不生效、客户端继续用本地布局。
+  - `entry-layout.version.json`：只含 `{ "version": N }`，客户端每次启动探测它。
+  改布局时**两份文件的 version 要一起 bump**，客户端发现不一致才下载完整布局并本地缓存；
+  一致 / 拉取失败都沿用程序包或缓存里的旧布局，不影响页面打开。该方案让已发布项目
+  只更新服务器资源即可调整入口布局，无需重建或重发前端产物。
 - `proxy_pass http://127.0.0.1:8080`（不带尾路径）保持原始 `/api/...` 路径不变。
 - 改完 `nginx -t && systemctl reload nginx`（或所在发行版等价命令）。
 
@@ -215,6 +229,7 @@ curl -fsS $BASE/api/v1/zukan/key                               # → {"dek":"<64
 | 只改前端代码 / 文案（H5） | 构建机 `pnpm build:h5` → rsync §4 →（必要时）`nginx -t && reload` | nginx reload 即可 |
 | 改后端代码 / 迁移 / `.env` | 后端手册 §6，与前端发布互不影响 | 后端容器重建 |
 | 更新图鉴数据 / 精灵图 | 后端手册 §6.2，前端零操作（数据全在远端） | 否 |
+| **调整功能 / 资料页入口布局** | 替换服务器 `assets/public/config/entry-layout.json`，并同步 bump 它与 `entry-layout.version.json` 的 `version` | 否 |
 | **数据更新后老客户端看不到** | 递增 `ZUKAN_DEK_VERSION`（后端手册 §8） | 后端重启 |
 | 前端 H5 回滚 | 构建机重新构建旧 commit + rsync（产物纯静态，换回旧 html+旧 hash 文件原位即可） | nginx reload |
 

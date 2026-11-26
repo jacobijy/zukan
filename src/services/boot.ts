@@ -11,6 +11,7 @@
 import { getKey } from '@/services/session/key';
 import { isAuthenticated } from '@/services/session';
 import { getStoredDataVersion, setStoredDataVersion } from '@/services/resources/dataVersion';
+import { ensureEntryLayoutLoaded } from '@/services/entryLayout';
 import { resourceManager } from '@/services/resources/resourceManager';
 import { refreshManifest } from '@/services/resources/imageManifest';
 import { resolveContentLang } from '@/services/i18n/languages';
@@ -48,6 +49,9 @@ export async function bootPrefetch(): Promise<void> {
         // 避免新 hash 快照抢在 `setStoredDataVersion` 之前落地、套上旧 `v{N}` 前缀。
         // 网络失败静默降级：快照维持上次内容 / null，图片按无 hash 旧路径走，等同现状。
         void refreshManifest();
+
+        // 入口卡片布局：本地优先渲染，版本不一致才从服务器资源下载（永不 reject）。
+        void ensureEntryLayoutLoaded();
 
         // 预取最新世代 + 用户内容语言名称组（inflight 去重；错误静默）。
         // 两者并发，互不依赖；i18n store 内部会用同一份内存缓存把名称映射到宝可梦列表。

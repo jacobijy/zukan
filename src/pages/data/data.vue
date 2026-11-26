@@ -27,13 +27,14 @@
 
 <script lang="ts" setup>
 import { useI18n } from 'vue-i18n';
-import TabPageShell from "@/components/shared/TabPageShell.vue";
-import ListRow from "@/components/shared/ListRow.vue";
+import TabPageShell from '@/components/shared/TabPageShell.vue';
+import ListRow from '@/components/shared/ListRow.vue';
 import HubIcon from '@/components/shared/HubIcon.vue';
 import PopularPokemonSection from '@/components/pokemon/PopularPokemonSection.vue';
 import { useI18nStore } from '@/store/i18n';
 import { navigateToAuto } from '@/utils/navigation';
-import { DATA_SECTIONS, resolveSections, type EntryCountMeta } from '@/constants/entryConfig';
+import type { EntryCountMeta } from '@/constants/entryConfig';
+import { dataSections, ensureEntryLayoutLoaded } from '@/services/entryLayout';
 
 const { t } = useI18n();
 const i18nStore = useI18nStore();
@@ -41,12 +42,14 @@ const i18nStore = useI18nStore();
 // 热门样本名称由 PopularPokemonSection 自行 ensureLoaded。
 void i18nStore.ensureLoaded();
 
-/** 资料页三分区（配置见 src/constants/entryConfig.ts，分区与条目 key 自由组合） */
-const sections = resolveSections(DATA_SECTIONS);
+// 布局来自 entry-layout.json：先本地（缓存/内置）渲染，远端版本更新后自动替换
+void ensureEntryLayoutLoaded();
+
+/** 资料页分区（响应式，远端布局生效后自动重排） */
+const sections = dataSections;
 
 // 招式/特性/道具计数：名称组就绪后用真实条目数，未就绪回落静态串
-const countOr = (n: number | undefined, fallback: string) =>
-    n && n > 0 ? String(n) : fallback;
+const countOr = (n: number | undefined, fallback: string) => (n && n > 0 ? String(n) : fallback);
 
 /** 第三列：i18n key → t()；计数型 → 真实条目数或回落 */
 const metaText = (m: string | EntryCountMeta | undefined): string => {

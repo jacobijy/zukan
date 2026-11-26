@@ -39,10 +39,13 @@
 
 ## 入口与图标
 
-公告入口卡由 `src/constants/entryConfig.ts` 的注册表条目 `notice` 定义一份，被两处
-分区引用：资料页 `data.vue`「资讯」分区（`DATA_SECTIONS`）+ 功能 tab `features.vue`
-列表尾（`FEATURE_SECTIONS`，文案同用 `data.notice`/`data.noticeDesc`）。两页入口
-布局只改 `entryConfig.ts` 即可（增删条目、挪分区、调顺序），图标统一 `data-notice` =
+公告入口卡的内容由 `src/constants/entryConfig.ts` 的注册表条目 `notice` 定义一份，
+被两处布局引用：资料页 `data.vue`「资讯」分区 + 功能 tab `features.vue` 列表尾。
+布局本身在 `src/static/config/entry-layout.json`（`features` / `data` 两组分区，行内是
+注册表 key），运行时按版本与服务器资源同步：程序包内置 + 本地缓存优先，版本不一致
+才下载远端完整布局（见 `src/services/entryLayout.ts`）。因此两页入口的增删 / 挪分区 /
+调顺序只改这份 JSON 即可，已发布项目更新服务器资源即可生效，无需重新构建前端。
+公告条目文案同用 `data.notice`/`data.noticeDesc`，图标统一 `data-notice` =
 `static/img/hub-icons/notice.png`（3D 炫彩套，源图 `tmp/notice.png` 1254px 缩到
 144px 母版）。
 
