@@ -18,7 +18,7 @@ import {
     versionIconPath,
 } from '@/constants/versionIcons';
 
-const ICON_DIR = join(process.cwd(), 'src/static/img/software-icons');
+const ICON_DIR = join(process.cwd(), 'cdn-img/software-icons');
 
 describe('VERSION_ICON_BY_VERSION 映射完整性', () => {
     it('每个被引用 code 都有对应磁盘 PNG', () => {
@@ -28,7 +28,7 @@ describe('VERSION_ICON_BY_VERSION 映射完整性', () => {
         }
     });
 
-    it('图标静态路径走 /static 绝对路径、不经加密通道', () => {
+    it('图标静态路径走资产域 /app/img 绝对路径、不经加密通道', () => {
         expect(versionIconPath(40)).toBe(
             `${SOFTWARE_ICON_BASE}/PokeTitle_S_109_SV_S.png`,
         );

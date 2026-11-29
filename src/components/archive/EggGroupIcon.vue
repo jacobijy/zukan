@@ -1,8 +1,8 @@
 <template>
     <!--
       蛋组图标（蛋组列表行 / 详情头部）。
-      与 HubIcon/FuncIcon 同位图通道：144×144 @4 PNG 放 static/img/egg-group-icons/，
-      /static 绝对路径在 H5 与小程序均按 <image> 渲染，无条件编译分支。
+      与 HubIcon/FuncIcon 同位图通道：144×144 @4 PNG 放 cdn-img/egg-group-icons/（资产域 `/app/img`），
+      两端同一 <image> 渲染，无条件编译分支。
 
       当前 15 个蛋组共用 placeholder.png（3D 蛋栏目图，与 hub-icons/egg.png 同源，
       母版为设计稿 1254px 降采样到 144）；后续补各蛋组正式彩图时，往目录加
@@ -16,6 +16,7 @@
 <script lang="ts" setup>
 import { computed } from 'vue';
 import { getEggGroupMeta } from '@/constants/eggGroups';
+import { appImage } from '@/services/resources/assetRelease';
 
 const props = defineProps<{
     /** PokeAPI 蛋组 id（1..15）；正式图标补齐前一律回落占位图 */
@@ -24,10 +25,10 @@ const props = defineProps<{
 
 /** 各蛋组正式彩图（按 slug 命名）；未收录的蛋组回落 placeholder。 */
 const ICON_PATHS: Partial<Record<string, string>> = {
-    // 例：monster: '/static/img/egg-group-icons/monster.png',
+    // 例：monster: appImage('egg-group-icons/monster.png'),
 };
 
-const PLACEHOLDER = '/static/img/egg-group-icons/placeholder.png';
+const PLACEHOLDER = appImage('egg-group-icons/placeholder.png');
 
 const iconSrc = computed(() => {
     const slug = getEggGroupMeta(props.id)?.slug;

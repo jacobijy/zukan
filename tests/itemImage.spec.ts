@@ -5,7 +5,7 @@
  * `spritePersist.spec.ts` 充分覆盖 —— 道具走的是同一个 `createImageCache` /
  * `createImagePersist`。这里只守道具这一侧的**接线**差异：
  *
- * 1. 远端路径是扁平的 `/assets/encrypted/items/<id>.bin`（无 variant 子目录，
+ * 1. 远端路径是扁平的 `/data/<release>/items/<id>.bin`（无 variant 子目录，
  *    与 pokemon 的 `/pokemon/<id>/<variant>.bin` 不同）；
  * 2. 道具缓存与 sprite 相互独立（各自 LRU / 引用计数）；
  * 3. 服务器无该道具资源时抛 404（`BinaryRequestError`），组件据此回落占位盒，
@@ -42,9 +42,9 @@ vi.mock('@/services/http', () => ({
     fetchBinary: (...args: unknown[]) => fetchBinary(...args),
     BinaryRequestError: FakeBinaryRequestError,
 }));
-// 透传路径，便于直接断言远端 URL
-vi.mock('@/services/resources/cdn', () => ({
-    buildCdnUrl: (path: string) => path,
+// 固定 release，便于直接断言远端 URL
+vi.mock('@/services/resources/dataVersion', () => ({
+    currentAssetRelease: () => 'rel-test',
 }));
 
 // ── 内存版 binaryStorage（idb 后端）──
@@ -120,12 +120,12 @@ afterEach(() => {
 });
 
 describe('远端路径', () => {
-    it('道具走扁平的 /assets/encrypted/items/<id>.bin（无 variant 子目录）', async () => {
+    it('道具走扁平的 /data/<release>/items/<id>.bin（无 variant 子目录）', async () => {
         const mod = await freshModule();
         await mod.acquireItemIcon(42);
 
         const calledUrl = fetchBinary.mock.calls[0]![0] as string;
-        expect(calledUrl).toBe('/assets/encrypted/items/42.bin');
+        expect(calledUrl).toBe('/data/rel-test/items/42.bin');
         expect(calledUrl).not.toContain('/pokemon/');
     });
 });
@@ -175,7 +175,7 @@ describe('跨刷新密文缓存', () => {
 
         // 密文落盘，且用独立前缀（不与 sprite: 混）
         const keys = [...disk.keys()];
-        expect(keys.some((k) => k.startsWith('item-img:v1:99'))).toBe(true);
+        expect(keys.some((k) => k.startsWith('item-img:rel-test:99'))).toBe(true);
         expect(keys.some((k) => k.startsWith('sprite:'))).toBe(false);
 
         // 模拟刷新：模块内存缓存清空，但磁盘密文 + 索引还在

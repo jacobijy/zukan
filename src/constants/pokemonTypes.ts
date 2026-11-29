@@ -9,6 +9,7 @@
  * 与 i18n bundle 的 `types` 名称表同键。本地化名称见 `useI18nStore().typeName`。
  */
 
+import { appImage } from '@/services/resources/assetRelease';
 import { Types } from '@/model/TypesDefine';
 
 export interface TypeMeta {
@@ -209,19 +210,19 @@ export const TYPE_ID_BY_SLUG: Readonly<Record<string, number>> = Object.fromEntr
 );
 
 // ─── 属性图标 ───
-// 官方属性贴纸（HOME `seal_p_Type_*`）已切片到 src/static/img/type-icons：
+// 官方属性贴纸（HOME `seal_p_Type_*`）已切片到 cdn-img/type-icons（发布到资产域 /app/img）：
 // 文件名 type_NN{s,m,l}.png，**NN = 上面的标准 type id（Types 枚举 / PokeAPI id）**。
 // 01–18 对应 18 个属性；目录里另有 19–36 是同 18 属性的第二套美术变体，UI 不使用。
 // 本地化属性名仍走 useI18nStore().typeName，这里只管「slug → 图标文件」。
 
-export const TYPE_ICON_BASE = '/static/img/type-icons';
+export const TYPE_ICON_BASE = appImage('type-icons');
 
 /** 图标尺寸档：s / m / l（对应 type_NN 后的尺寸后缀）。 */
 export type TypeIconSize = 's' | 'm' | 'l';
 
 /**
  * slug → 属性贴纸的静态绝对路径：
- * `typeIconPath('fire','m')` → `/static/img/type-icons/type_10m.png`。
+ * `typeIconPath('fire','m')` → `<assetBase>/app/img/type-icons/type_10m.png`。
  * 未知 slug（无标准 id）返回 undefined（调用方自行回落，如文字版 TypeBadge）。
  */
 export const typeIconPath = (slug: string, size: TypeIconSize = 'm'): string | undefined => {

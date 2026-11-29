@@ -58,10 +58,9 @@
  */
 
 import { initWasm, decryptZukan } from '@/infra/wasm';
-import { getKey, clearKeyCache } from '@/services/session';
+import { getKey } from '@/services/session';
 import { fetchBinary, BinaryRequestError } from '@/services/http';
-import { buildCdnUrl } from '@/services/resources/cdn';
-import { hashForPath } from '@/services/resources/imageManifest';
+import { remoteDataUrlOrThrow } from '@/services/resources/assetRelease';
 import { sniffImageMime } from '@/services/resources/imageMime';
 import type { ImageKindSpec } from '@/services/resources/imageKind';
 import { createImageObjectUrl, releaseImageObjectUrl } from '@/services/resources/objectUrl';
@@ -166,11 +165,7 @@ export function createImageCache(
 
     function cacheKey(id: number | string, variant: string): string {
         // 扁平种类（item / battle）variant 为空：不带尾斜杠；pokemon 保留 `<id>/<variant>`
-        const base = `${kind}:${id}${variant ? `/${variant}` : ''}`;
-        // C1-A：清单 hash 就绪时末尾带 `:{hash}` —— 改图后 hash 变、内存 key 变，旧 Blob URL
-        // 条目拿不到新图形。hash 未就绪（老后端 / 首拉未完成）回落无 hash 段旧格式。
-        const hash = hashForPath(spec.remotePath(id, variant));
-        return hash ? `${base}:${hash}` : base;
+        return `${kind}:${id}${variant ? `/${variant}` : ''}`;
     }
 
     /**
@@ -215,22 +210,17 @@ export function createImageCache(
      * 下载 + 解密单张图片。
      *
      * 三层：`persist`（IDB 密文）→ 网络。内存层在 `acquire` 里，命中走不到这里。
-     *
-     * CDN 403（签名过期）时清 key 重签重下一次 —— 与 `resourceManager.fetchDecrypted`
-     * 同一策略。
+     * release 未就绪时直接抛错，一个请求都不发。
      */
     async function fetchBytes(id: number | string, variant: string, signal?: AbortSignal): Promise<Uint8Array> {
+        // release 未就绪：不读盘、不请求（缓存 key 与 URL 都依赖它）
+        const url = remoteDataUrlOrThrow(spec.remoteRelPath(id, variant));
+
         // 存储读取与「WASM + 密钥」并发启动 —— 三者互不依赖，串行会白等一个 IDB 往返。
         const storedPromise = persist.loadBytes(id, variant).catch(() => null);
 
         const [, key] = await Promise.all([initWasm(), getKey()]);
-        let { dek, cdn } = key;
-
-        const remotePath = spec.remotePath(id, variant);
-        // C1-A：清单命中 hash 时 URL 带 `?v={hash}` —— 改图后 hash 变、URL 变，CDN / 浏览器旧
-        // 字节命中不了新 URL，只重下变了的那几张。hash 未就绪不带 query（等同现状）。
-        const hash = hashForPath(remotePath);
-        const urlPath = hash ? `${remotePath}?v=${hash}` : remotePath;
+        const dek = key.dek;
 
         // 取消可能发生在等 IDB / 密钥期间；此时一个请求都还没发，直接退出
         if (signal?.aborted) throw newAbortError(cacheKey(id, variant));
@@ -247,20 +237,7 @@ export function createImageCache(
             }
         }
 
-        let encrypted: Uint8Array;
-        try {
-            encrypted = await fetchBinary(buildCdnUrl(urlPath, cdn), { signal });
-        } catch (err) {
-            if (err instanceof BinaryRequestError && err.statusCode === 403) {
-                clearKeyCache();
-                const fresh = await getKey();
-                dek = fresh.dek;
-                cdn = fresh.cdn;
-                encrypted = await fetchBinary(buildCdnUrl(urlPath, cdn), { signal });
-            } else {
-                throw err;
-            }
-        }
+        const encrypted = await fetchBinary(url, { signal });
 
         // 先解密：解不开的字节不值得存（存了下次还是走这条失败路径）。
         const plain = decryptZukan(encrypted, dek);
@@ -470,18 +447,8 @@ export function createImageCache(
             if (entry.refs > 0) entry.refs -= 1;
             return;
         }
-        // C1-A 兜底：acquire 与 release 若落在清单快照翻转两侧，release 用新 hash 算出的 key
-        // 会找不到旧 hash 条目 —— 不处理则那次的 refs 永不归零、条目被 pin 在 LRU（小程序侧
-        // 对象 URL 文件也不 unlink）。对同 `<kind>:<id>[/<variant>]:` 前缀的旧条目 best-effort
-        // 递减，交给古董条目所在 LRU 自然淘汰。正常路径（key 一致）上面的 get 已命中，零开销。
-        const prefix = `${kind}:${id}${variant ? `/${variant}` : ''}:`;
-        for (const orphanKey of cache.keys()) {
-            if (orphanKey.startsWith(prefix)) {
-                const orphan = cache.get(orphanKey)!;
-                if (orphan.refs > 0) orphan.refs -= 1;
-                return;
-            }
-        }
+        // 正常路径（key 一致）上面的 get 已命中；走到这里说明条目已被 LRU 淘汰，
+        // 没有引用可归还。
     }
 
     /**

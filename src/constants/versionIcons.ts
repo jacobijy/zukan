@@ -6,8 +6,8 @@
  * （X/Y 起），gen1–5（红/蓝/金/银/宝石/珍钻/黑白…）没有图标，故**只登记有图标的
  * 正作版本**；图标、切片与文件清单见 docs/ui/software-icons.md。
  *
- * 图本身不加密、随包发布，**不走** ZKDX / resourceManager / imageCache，
- * 直接拼 `/static/img/software-icons/...` 绝对路径。
+ * 图本身不加密，**不走** ZKDX / resourceManager / imageCache，由资产域
+ * `${ASSET_BASE}/app/img/software-icons/...` 提供（`appImage`）。
  *
  * version_id 以服务端 `versions.csv` 为准（不是凭记忆）：
  * - 35/36、50/51 是剑盾 DLC（铠之孤岛/冠之雪原），42/43、52/53 是朱紫 DLC，
@@ -17,8 +17,10 @@
  *   先登记，数据出现即可显示）。
  */
 
-/** 软件图标静态根目录（与 `/static/default.png` 同样的绝对路径口径） */
-export const SOFTWARE_ICON_BASE = '/static/img/software-icons';
+import { appImage } from '@/services/resources/assetRelease';
+
+/** 软件图标静态根目录（资产域 `/app/img/software-icons`） */
+export const SOFTWARE_ICON_BASE = appImage('software-icons');
 
 /**
  * PokeAPI version_id → 图标文件名片段（`PokeTitle_S_<code>.png`）。

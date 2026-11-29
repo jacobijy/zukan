@@ -18,7 +18,7 @@ import {
     WAZA_CATEGORY_ICON_BASE,
 } from '@/constants/moveCategory';
 
-const ICON_DIR = join(process.cwd(), 'src/static/img/waza_category');
+const ICON_DIR = join(process.cwd(), 'cdn-img/waza_category');
 
 describe('PokeAPI id ↔ 规范分类', () => {
     it('PokeAPI 2物理/3特殊/1变化 → 规范 id 1/2/3', () => {

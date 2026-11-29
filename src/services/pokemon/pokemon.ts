@@ -10,6 +10,7 @@
  * Ability 在 i18n 表中是 ability_id；这里用解析器查名，查不到回落数字。
  * 图片走 `EncryptedSprite` 独立通道。
  */
+import { appImage } from '@/services/resources/assetRelease';
 import { resourceManager } from '@/services/resources/resourceManager';
 import { typeStrs } from '@/utils/helpers';
 import { GENERATIONS } from '@/constants/generations';
@@ -127,7 +128,7 @@ function mergeBundleToModel(bundle: PokemonGenBundle, names: NameResolvers | nul
             hiddenAbilityId,
             eggGroups,
             eggGroupIds,
-            image: '/static/default.png',
+            image: appImage('default.png'),
             stats,
             description: '',
             moves: [],

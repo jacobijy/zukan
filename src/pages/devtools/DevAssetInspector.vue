@@ -39,7 +39,7 @@ import { probeAsset, type ProbeDeps, type ProbeOutcome } from '@/services/devtoo
 import { probeKind, absentNoteFor, type ProbeRow } from '@/pages/devtools/devtools-options';
 import { SPRITE_VARIANT_CATALOG } from '@/constants/spriteVariants';
 import { fetchBinary, BinaryRequestError } from '@/services/http';
-import { buildCdnUrl, currentDataVersion } from '@/services/resources';
+import { getAssetRelease } from '@/services/resources';
 import { getKey } from '@/services/session';
 import { initWasm, decryptZukan, isValidZukanFile, getZukanVersion } from '@/infra/wasm';
 
@@ -47,15 +47,15 @@ const rows = ref<ProbeRow[]>([]);
 const busy = ref(false);
 
 const envLine = computed(
-    () => `${import.meta.env.VITE_API_BASE_URL ?? '(未配置 VITE_API_BASE_URL)'} · 资源版本 v${currentDataVersion()}`,
+    () =>
+        `${import.meta.env.VITE_ASSET_BASE_URL ?? '(未配置 VITE_ASSET_BASE_URL)'} · release ${getAssetRelease() ?? '(未就绪)'}`,
 );
 
 const deps: ProbeDeps = {
     fetchCipher: async (path) => {
-        const { cdn } = await getKey();
         // retries: 0 —— 默认会重试一次网络错误 / 5xx，那会把偶发失败藏起来。
         // 诊断要的是第一手结果，重试留给使用者自己再点一次。
-        return fetchBinary(buildCdnUrl(path, cdn), { retries: 0 });
+        return fetchBinary(path, { retries: 0 });
     },
     // getKey 内部有缓存，与上面那次是同一份，不会多一个往返
     getDek: async () => (await getKey()).dek,

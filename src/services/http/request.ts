@@ -67,6 +67,17 @@ const buildUrl = (path: string) => {
     return `${baseUrl.replace(/\/$/, '')}${API_PREFIX}/${path.replace(/^\//, '')}`;
 };
 
+/**
+ * 构造**主域**公开 JSON 的 URL（不加 `/api/v1` 前缀）。
+ *
+ * 用于入口布局等留在主域 `/assets/config/**` 的公开配置：它们不属于资产域，
+ * 不能走 `buildAssetUrl`（资产域不提供 `/assets/**`）。
+ */
+export const buildMainDomainUrl = (path: string): string => {
+    if (/^https?:\/\//.test(path)) return path;
+    return `${baseUrl.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
+};
+
 const request = <TResponse, TData extends RequestData = RequestData>(
     method: HttpMethod,
     path: string,

@@ -37,7 +37,7 @@ export function battleSpec(season: string): ImageKindSpec {
         persistRoot: `battle-img:s${season}:`,
         indexStorageKey: 'zukan_battle_img_index',
         // id 已编码为 `<cat>/<encodedKey>`，扁平无 variant
-        remotePath: (id) => `/assets/encrypted/battle/${season}/icons/${id}.bin`,
+        remoteRelPath: (id) => `battle/${season}/icons/${id}.bin`,
     };
 }
 

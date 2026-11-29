@@ -8,4 +8,4 @@ export { rest, RestRequestError, setUnauthorizedHandler } from './request';
 
 export { fetchBinary, BinaryRequestError } from './binaryRequest';
 
-export { fetchAssetJson } from './assetRequest';
+export { fetchAssetJson, fetchMainDomainJson } from './assetRequest';

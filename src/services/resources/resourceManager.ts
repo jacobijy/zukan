@@ -13,14 +13,13 @@
  * - 网络错误 / 5xx：`fetchBinary` 内部重试 1 次
  * - 未登录 / token 失效：由 `getKey()` 内部恢复（自动 refresh 或弹登录层）；
  *   用户放弃登录时抛 `LoginDismissedError`，调用方静默降级
- * - CDN 403（签名过期）：清密钥缓存后重签重下一次
  * - 存储读损坏 / 解密失败 / 解码 fid 不匹配：删除该 key 缓存后重下重解一次
  *
  * ## 版本
- * 缓存 key 前缀 `fb:v{N}` 里的 `N` 来自服务端 `GET /api/v1/zukan/key.version`，
- * 由 `boot.ts` 在启动时写入 `dataVersion` 存储。版本升级时 `pruneOtherVersions`
- * 主动删旧字节（含 sprite 密文，两者共用同一版本号）；
- * `FALLBACK_DATA_VERSION` 只是首次启动前的兜底值。
+ * 缓存 key 前缀 `fb:{release}` 里的 release 来自 `<assetBase>/data/current.json`
+ * （`assetRelease.ts`），由 `boot.ts` 在启动时写入 `dataVersion` 存储。
+ * release 变化时 `pruneOtherVersions` 主动删旧字节（含 sprite 密文，两者共用
+ * 同一版本号）。release 未就绪时远端请求不发出。
  */
 
 import {
@@ -41,10 +40,10 @@ import {
     type I18nFlavorBundle,
     type EvolutionBundle,
 } from '@/infra/wasm';
-import { fetchBinary, BinaryRequestError } from '@/services/http';
-import { getKey, clearKeyCache } from '@/services/session/key';
-import { buildCdnUrl } from '@/services/resources/cdn';
-import { currentDataVersion } from '@/services/resources/dataVersion';
+import { fetchBinary } from '@/services/http';
+import { getKey } from '@/services/session/key';
+import { currentAssetRelease } from '@/services/resources/dataVersion';
+import { AssetReleaseUnavailableError, remoteDataUrlOrThrow } from '@/services/resources/assetRelease';
 import { pruneSpriteVersions } from '@/services/resources/spritePersist';
 import { pruneItemIconVersions } from '@/services/resources/itemImage';
 import { pruneSpriteAvailability } from '@/services/resources/spriteAvailability';
@@ -88,13 +87,12 @@ const inflight = new Map<string, Promise<unknown>>();
 const pad2 = (n: number): string => String(n).padStart(2, '0');
 
 /**
- * 缓存 key 前缀基于**服务端下发**的资源版本运行时派生：
- * - 已 boot：使用 `zukan_data_version` 里的值
- * - 未 boot / 老后端未下发：兜底到 `FALLBACK_DATA_VERSION`
- * 版本变化时 `boot.ts` 调用 `pruneOtherVersions` 清旧字节；此处只负责 key 生成。
+ * 缓存 key 前缀基于**服务端下发的 release** 运行时派生：
+ * release 未就绪时用 `unreleased` 造 key，但 `loadBundle` 会先拒绝，
+ * 不会真的读写这类条目。release 变化时 `boot.ts` 调 `pruneOtherVersions` 清旧字节。
  */
 function currentCacheKeyPrefix(): string {
-    return `fb:v${currentDataVersion()}`;
+    return `fb:${currentAssetRelease() ?? 'unreleased'}`;
 }
 
 function memGet<T>(key: string): T | null {
@@ -128,40 +126,29 @@ function assertVgId(kind: string, vgId: number | undefined): asserts vgId is num
 
 interface BundleSpec {
     cacheKey: string;
-    remotePath: string;
+    /** release 相对路径（如 `fb/gen-9.bin`），由 `remoteDataUrlOrThrow` 拼远端地址 */
+    relPath: string;
 }
 
-async function fetchDecrypted(spec: BundleSpec, allowKeyRetry = true): Promise<Uint8Array> {
+async function fetchDecrypted(spec: BundleSpec): Promise<Uint8Array> {
     // 1. 存储读取与「WASM + 密钥」并发启动 —— 三者互不依赖，串行会白等一个
-    //    IDB 往返。密钥必须先到位才能签 CDN URL，故仍与 initWasm 一起 await。
+    //    IDB 往返。
     const bytesPromise = binaryStorage.get(spec.cacheKey).catch((err) => {
         console.warn('[resourceManager] 存储读取失败，按 miss 处理', spec.cacheKey, err);
         return null;
     });
 
     const [, key] = await Promise.all([initWasm(), getKey()]);
-    let dek = key.dek;
-    let cdn = key.cdn;
+    const dek = key.dek;
 
     // 2. 未登录 / token 失效的恢复（自动 refresh 或弹登录层）在 `getKey()`
     //    内部完成，此处无需再判 401。
     let bytes = await bytesPromise;
 
-    // 3. miss：远程下载并写回。CDN 403（签名过期 / 非法）时清 key 重签重下一次。
+    // 3. miss：远程下载并写回。release 未就绪时直接拒绝，不发请求、不回退旧路径。
     if (!bytes) {
-        try {
-            bytes = await fetchBinary(buildCdnUrl(spec.remotePath, cdn));
-        } catch (err) {
-            if (allowKeyRetry && err instanceof BinaryRequestError && err.statusCode === 403) {
-                clearKeyCache();
-                const key = await getKey();
-                dek = key.dek;
-                cdn = key.cdn;
-                bytes = await fetchBinary(buildCdnUrl(spec.remotePath, cdn));
-            } else {
-                throw err;
-            }
-        }
+        const url = remoteDataUrlOrThrow(spec.relPath);
+        bytes = await fetchBinary(url);
         try {
             await binaryStorage.put(spec.cacheKey, bytes);
         } catch (err) {
@@ -179,6 +166,11 @@ async function fetchDecrypted(spec: BundleSpec, allowKeyRetry = true): Promise<U
  * （覆盖缓存过期 / schema drift）。
  */
 async function loadBundle<T>(spec: BundleSpec, decoder: (u8: Uint8Array) => T): Promise<T> {
+    // release 未就绪：一个缓存 / 网络请求都不发（key 也没法确定版本）
+    if (!currentAssetRelease()) {
+        throw new AssetReleaseUnavailableError(spec.relPath);
+    }
+
     // 内存命中
     const mem = memGet<T>(spec.cacheKey);
     if (mem != null) return mem;
@@ -199,7 +191,7 @@ async function loadBundle<T>(spec: BundleSpec, decoder: (u8: Uint8Array) => T): 
             } catch {
                 // ignore
             }
-            const decrypted = await fetchDecrypted(spec, false);
+            const decrypted = await fetchDecrypted(spec);
             return decoder(decrypted);
         }
     })();
@@ -221,14 +213,14 @@ async function loadBundle<T>(spec: BundleSpec, decoder: (u8: Uint8Array) => T): 
 function specPokemonGen(genId: number): BundleSpec {
     return {
         cacheKey: `${currentCacheKeyPrefix()}:gen:${genId}`,
-        remotePath: `/assets/encrypted/fb/gen-${genId}.bin`,
+        relPath: `fb/gen-${genId}.bin`,
     };
 }
 
 function specVgMoves(vgId: number): BundleSpec {
     return {
         cacheKey: `${currentCacheKeyPrefix()}:vgmoves:${pad2(vgId)}`,
-        remotePath: `/assets/encrypted/fb/moves/vg-${pad2(vgId)}.bin`,
+        relPath: `fb/moves/vg-${pad2(vgId)}.bin`,
     };
 }
 
@@ -236,14 +228,14 @@ function specPokemonMoves(kind: PokemonMovesKind, vgId?: number): BundleSpec {
     if (kind === 'common') {
         return {
             cacheKey: `${currentCacheKeyPrefix()}:pmoves:common`,
-            remotePath: `/assets/encrypted/fb/pokemon_moves/common.bin`,
+            relPath: `fb/pokemon_moves/common.bin`,
         };
     }
     assertVgId(kind, vgId);
     const seg = kind === 'mainline' ? 'mainline' : 'special';
     return {
         cacheKey: `${currentCacheKeyPrefix()}:pmoves:${kind}:vg-${pad2(vgId)}`,
-        remotePath: `/assets/encrypted/fb/pokemon_moves/${seg}/vg-${pad2(vgId)}.bin`,
+        relPath: `fb/pokemon_moves/${seg}/vg-${pad2(vgId)}.bin`,
     };
 }
 
@@ -251,27 +243,27 @@ function specMovesData(kind: MovesDataKind, vgId?: number): BundleSpec {
     if (kind === 'common') {
         return {
             cacheKey: `${currentCacheKeyPrefix()}:mdata:common`,
-            remotePath: `/assets/encrypted/fb/moves_data/common.bin`,
+            relPath: `fb/moves_data/common.bin`,
         };
     }
     assertVgId(kind, vgId);
     return {
         cacheKey: `${currentCacheKeyPrefix()}:mdata:vg-${pad2(vgId)}`,
-        remotePath: `/assets/encrypted/fb/moves_data/vg-${pad2(vgId)}.bin`,
+        relPath: `fb/moves_data/vg-${pad2(vgId)}.bin`,
     };
 }
 
 function specI18nNames(lang: string): BundleSpec {
     return {
         cacheKey: `${currentCacheKeyPrefix()}:i18n:names:${lang}`,
-        remotePath: `/assets/encrypted/fb/i18n/${lang}/names.bin`,
+        relPath: `fb/i18n/${lang}/names.bin`,
     };
 }
 
 function specI18nFlavorSlice(lang: string, family: FlavorFamily, slice: number): BundleSpec {
     return {
         cacheKey: `${currentCacheKeyPrefix()}:i18n:flavor:${lang}:${family}:s${pad2(slice)}`,
-        remotePath: `/assets/encrypted/fb/i18n/${lang}/flavor/${family}-s${pad2(slice)}.bin`,
+        relPath: `fb/i18n/${lang}/flavor/${family}-s${pad2(slice)}.bin`,
     };
 }
 
@@ -279,7 +271,7 @@ function specI18nFlavorSlice(lang: string, family: FlavorFamily, slice: number):
 function specI18nFlavorEffects(lang: string): BundleSpec {
     return {
         cacheKey: `${currentCacheKeyPrefix()}:i18n:flavor:${lang}:effects`,
-        remotePath: `/assets/encrypted/fb/i18n/${lang}/flavor/effects.bin`,
+        relPath: `fb/i18n/${lang}/flavor/effects.bin`,
     };
 }
 
@@ -287,7 +279,7 @@ function specI18nFlavorEffects(lang: string): BundleSpec {
 function specEvolution(): BundleSpec {
     return {
         cacheKey: `${currentCacheKeyPrefix()}:evolution`,
-        remotePath: `/assets/encrypted/fb/evolution.bin`,
+        relPath: `fb/evolution.bin`,
     };
 }
 
@@ -360,26 +352,25 @@ export const resourceManager = {
         await binaryStorage.clear(currentCacheKeyPrefix());
     },
     /**
-     * 清理**除 `keepVersion` 外**所有历史版本的字节缓存。
-     * boot 流程发现服务端版本变化时调用；`keepVersion` 是即将写入 `dataVersion` 的新值。
+     * 清理**除 `keepRelease` 外**所有 release 的字节缓存。
+     * boot 流程发现 release 变化时调用；`keepRelease` 是即将写入的新值。
      * 同时清空内存 LRU（跨版本的解码结果不能保留）、sprite / 道具密文缓存，
-     * 以及立绘可用性记录（三者共用同一版本号，必须同步失效 ——
-     * 资源换了一版，旧的「哪个 variant 能用」结论不再可信）。
+     * 以及立绘可用性记录（三者共用同一 release，必须同步失效）。
      */
-    async pruneOtherVersions(keepVersion: number): Promise<void> {
-        const keepPrefix = `fb:v${keepVersion}`;
+    async pruneOtherVersions(keepRelease: string): Promise<void> {
+        const keepPrefix = `fb:${keepRelease}`;
         const allFb = await binaryStorage.keys('fb:').catch(() => []);
         const stale = allFb.filter((k) => !(k === keepPrefix || k.startsWith(`${keepPrefix}:`)));
         await Promise.all(stale.map((k) => binaryStorage.delete(k).catch(() => {})));
         memoryCache.clear();
-        await pruneSpriteVersions(keepVersion).catch((err) =>
+        await pruneSpriteVersions(keepRelease).catch((err) =>
             console.warn('[resourceManager] sprite 旧版本清理失败', err),
         );
-        await pruneItemIconVersions(keepVersion).catch((err) =>
+        await pruneItemIconVersions(keepRelease).catch((err) =>
             console.warn('[resourceManager] 道具图标旧版本清理失败', err),
         );
         try {
-            pruneSpriteAvailability(keepVersion);
+            pruneSpriteAvailability(keepRelease);
         } catch (err) {
             console.warn('[resourceManager] 立绘可用性记录清理失败', err);
         }

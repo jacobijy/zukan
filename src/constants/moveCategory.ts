@@ -3,7 +3,7 @@
  *
  * 存在两套 id，**不要混用**：
  * - 规范 id（本文件，HOME `waza` 口径）：**1=物理 2=特殊 3=变化**，也是
- *   `src/static/img/waza_category/waza_0X{l,m,s}.png` 的图标编号（X = 规范 id）；
+ *   `cdn-img/waza_category/waza_0X{l,m,s}.png`（发布到 `/app/img`）的图标编号（X = 规范 id）；
  * - PokeAPI `move_damage_classes` id（后端 bundle / i18n 名称表的键）：
  *   **1=状态(变化) 2=物理 3=特殊**。
  *
@@ -11,6 +11,8 @@
  * 表、资料页筛选）一律仍是 PokeAPI id；要在 UI 上用规范 id / slug / 图标时，
  * 经 `getMoveCategoryByPokeapiId()` 换算。改分类口径只动这一处。
  */
+
+import { appImage } from '@/services/resources/assetRelease';
 
 export type MoveCategorySlug = 'physical' | 'special' | 'status';
 
@@ -53,11 +55,11 @@ export function getMoveCategory(slug: MoveCategorySlug): MoveCategory {
 /** 资料页分类筛选 / i18n 取名用的 PokeAPI id 顺序：物理、特殊、变化 → [2,3,1]。 */
 export const MOVE_CATEGORY_POKEAPI_IDS: readonly number[] = MOVE_CATEGORIES.map((c) => c.pokeapiId);
 
-export const WAZA_CATEGORY_ICON_BASE = '/static/img/waza_category';
+export const WAZA_CATEGORY_ICON_BASE = appImage('waza_category');
 
 /**
  * 规范分类 id → waza 分类图标的静态绝对路径：
- * `moveCategoryIconPath(1,'m')` → `/static/img/waza_category/waza_01m.png`。
+ * `moveCategoryIconPath(1,'m')` → `<assetBase>/app/img/waza_category/waza_01m.png`。
  * id 越界返回 undefined（调用方自行回落）。
  */
 export function moveCategoryIconPath(categoryId: number, size: MoveCategoryIconSize = 'm'): string | undefined {

@@ -13,4 +13,4 @@ export { confirmLogin } from './confirmLogin';
 
 export { onSessionChange, notifySessionChange } from './sessionChange';
 
-export type { DekResponse, CdnToken } from './types';
+export type { DekResponse } from './types';

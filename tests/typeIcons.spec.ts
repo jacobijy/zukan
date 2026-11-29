@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { ALL_TYPE_SLUGS, TYPE_ICON_BASE, typeIconPath } from '@/constants/pokemonTypes';
 
-const ICON_DIR = join(process.cwd(), 'src/static/img/type-icons');
+const ICON_DIR = join(process.cwd(), 'cdn-img/type-icons');
 
 describe('typeIconPath', () => {
     it('slug → 编号 = 标准 type id（两位零填充），默认 m 档', () => {

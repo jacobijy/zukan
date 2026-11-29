@@ -12,7 +12,7 @@
  *    后端按 `spec.fsBackend` 由运行时分发，不在 import 期定型（见下文 MAX_BYTES）。
  * 3. 索引（uni storage）与数据是两条独立写入，双向自愈（幽灵项 / 孤儿）。
  * 4. `clearSpriteCache()`（登出）刻意不清磁盘 —— 密文没 DEK 解不开，版本升级走
- *    `pruneSpriteVersions`。
+ *    `pruneSpriteVersions`（release 变化）。
  */
 import { createImagePersist } from '@/services/resources/imagePersist';
 import { imageKindSpec } from '@/services/resources/imageKind';
@@ -38,12 +38,7 @@ const PROTECTED_ID_MAX = CACHE_CONFIG.protectedIdMax;
  * 分发 fs / IDB），不必在这里显式注入 —— 模块加载期定型会因 `wx` 未就绪
  * 而永久 no-op。
  */
-export const pokemonImagePersist = createImagePersist(
-    imageKindSpec('pokemon'),
-    MAX_BYTES,
-    undefined,
-    PROTECTED_ID_MAX,
-);
+export const pokemonImagePersist = createImagePersist(imageKindSpec('pokemon'), MAX_BYTES, undefined, PROTECTED_ID_MAX);
 
 /** 所有 sprite 密文 key 的公共前缀（不含版本），用于跨版本清理 */
 export const SPRITE_KEY_ROOT = pokemonImagePersist.root;
@@ -64,8 +59,8 @@ export function dropSpriteBytes(pokemonId: number, variant: string): Promise<voi
     return pokemonImagePersist.dropBytes(pokemonId, variant);
 }
 
-export function pruneSpriteVersions(keepVersion: number): Promise<void> {
-    return pokemonImagePersist.pruneVersions(keepVersion);
+export function pruneSpriteVersions(keepRelease: string): Promise<void> {
+    return pokemonImagePersist.pruneVersions(keepRelease);
 }
 
 export function spritePersistStats(): {

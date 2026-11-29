@@ -1,5 +1,5 @@
 /**
- * 对战使用率数据类型（Pokémon Champions 明文 JSON，`/assets/battle/`）。
+ * 对战使用率数据类型（Pokémon Champions 明文 JSON，资产域 `/battle/`）。
  *
  * 分两层：
  * - **原始 JSON 类型（*Json / *Row）**：上游文件的真实形状，名字段为英文引用名 / slug。

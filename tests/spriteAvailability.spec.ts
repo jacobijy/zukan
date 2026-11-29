@@ -13,10 +13,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 /** 与 uni-h5 语义一致的 storage stub（同步、值原样存取） */
 let kv: Map<string, unknown>;
 /** 当前数据版本，用例可改以模拟版本升级 */
-let version: number;
+let version: string;
 
 vi.mock('@/services/resources/dataVersion', () => ({
-    currentDataVersion: () => version,
+    currentAssetRelease: () => version,
 }));
 
 type Mod = typeof import('@/services/resources/spriteAvailability');
@@ -30,7 +30,7 @@ const STORAGE_KEY = 'zukan_sprite_avail';
 
 beforeEach(() => {
     kv = new Map();
-    version = 2;
+    version = 'rel-2';
     vi.useFakeTimers();
     vi.stubGlobal('uni', {
         getStorageSync: (key: string) => kv.get(key) ?? '',
@@ -53,7 +53,7 @@ function flushDebounce(): void {
     vi.advanceTimersByTime(600);
 }
 
-function stored(): { v: number; e: Record<string, unknown> } | null {
+function stored(): { v: string; e: Record<string, unknown> } | null {
     const raw = kv.get(STORAGE_KEY);
     return typeof raw === 'string' && raw ? JSON.parse(raw) : null;
 }
@@ -189,35 +189,35 @@ describe('版本失效', () => {
         const m = await freshModule();
         m.recordResolvedVariant(10084, 'home', 'artwork');
         flushDebounce();
-        expect(stored()?.v).toBe(2);
+        expect(stored()?.v).toBe('rel-2');
 
         // 服务端 bump 到 3，重新加载模块
-        version = 3;
+        version = 'rel-3';
         const m2 = await freshModule();
         expect(m2.getSpriteHint(10084, 'home').resolved).toBeUndefined();
         expect(m2.spriteAvailabilityStats().entries).toBe(0);
     });
 
-    it('pruneSpriteAvailability 按 keepVersion 重置并立即落盘', async () => {
+    it('pruneSpriteAvailability 按 keepRelease 重置并立即落盘', async () => {
         const m = await freshModule();
         m.recordResolvedVariant(10084, 'home', 'artwork');
         flushDebounce();
 
-        // 调用点在 setStoredDataVersion 之前，故传新版本号而非读 currentDataVersion
-        m.pruneSpriteAvailability(3);
+        // 调用点在写入新 release 之前，故传新值而非读 currentAssetRelease
+        m.pruneSpriteAvailability('rel-3');
 
-        expect(m.spriteAvailabilityStats()).toEqual({ entries: 0, version: 3 });
+        expect(m.spriteAvailabilityStats()).toEqual({ entries: 0, version: 'rel-3' });
         // 不等防抖 —— prune 是同步落盘的
-        expect(stored()).toEqual({ v: 3, e: {} });
+        expect(stored()).toEqual({ v: 'rel-3', e: {} });
     });
 
     it('prune 后新写入的条目挂在新版本下', async () => {
         const m = await freshModule();
-        m.pruneSpriteAvailability(3);
+        m.pruneSpriteAvailability('rel-3');
         m.recordResolvedVariant(1, 'home', 'artwork');
         flushDebounce();
 
-        expect(stored()?.v).toBe(3);
+        expect(stored()?.v).toBe('rel-3');
     });
 });
 

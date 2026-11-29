@@ -4,7 +4,7 @@
  * 引擎（限流 / 引用计数 / LRU / 三层缓存）已由 sprite/item 用例覆盖。这里只守对战
  * 这一侧的接线差异：
  *
- * 1. 路径按赛季版本化：`/assets/encrypted/battle/<season>/icons/<cat>/<encodedKey>.bin`，
+ * 1. 路径按赛季版本化：`/data/<release>/battle/<season>/icons/<cat>/<encodedKey>.bin`，
  *    资源键是**字符串**（slug / 小写名 / 英文显示名），扁平无 variant；
  * 2. persist root 带赛季（`battle-img:sM6:`），换赛季 → 新 root / 新路径；
  * 3. 404 抛 BinaryRequestError(404)，组件据此回落背包 glyph；
@@ -39,8 +39,8 @@ vi.mock('@/services/http', () => ({
     fetchBinary: (...args: unknown[]) => fetchBinary(...args),
     BinaryRequestError: FakeBinaryRequestError,
 }));
-vi.mock('@/services/resources/cdn', () => ({
-    buildCdnUrl: (path: string) => path,
+vi.mock('@/services/resources/dataVersion', () => ({
+    currentAssetRelease: () => 'rel-test',
 }));
 
 let backend: 'idb' | 'uni';
@@ -127,7 +127,7 @@ describe('battleSpec', () => {
         const spec = battleSpec('M6');
         expect(spec.persistRoot).toBe('battle-img:sM6:');
         expect(spec.indexStorageKey).toBe('zukan_battle_img_index');
-        expect(spec.remotePath('items/x', '')).toBe('/assets/encrypted/battle/M6/icons/items/x.bin');
+        expect(spec.remoteRelPath('items/x', '')).toBe('battle/M6/icons/items/x.bin');
     });
 });
 
@@ -136,7 +136,7 @@ describe('远端路径（字符串键 + 赛季）', () => {
         const { acquireBattleIcon } = await freshModule();
         await acquireBattleIcon('items', 'Choice Scarf');
         expect(fetchBinary.mock.calls[0]![0]).toBe(
-            '/assets/encrypted/battle/M6/icons/items/Choice%20Scarf.bin',
+            '/data/rel-test/battle/M6/icons/items/Choice%20Scarf.bin',
         );
     });
 
@@ -144,11 +144,11 @@ describe('远端路径（字符串键 + 赛季）', () => {
         const { acquireBattleIcon } = await freshModule();
         await acquireBattleIcon('types', 'dragon');
         expect(fetchBinary.mock.calls[0]![0]).toBe(
-            '/assets/encrypted/battle/M6/icons/types/dragon.bin',
+            '/data/rel-test/battle/M6/icons/types/dragon.bin',
         );
         await acquireBattleIcon('pokemon', 'garchomp');
         expect(fetchBinary.mock.calls[1]![0]).toBe(
-            '/assets/encrypted/battle/M6/icons/pokemon/garchomp.bin',
+            '/data/rel-test/battle/M6/icons/pokemon/garchomp.bin',
         );
     });
 });
@@ -168,7 +168,7 @@ describe('缓存与引用计数', () => {
         await acquireBattleIcon('items', 'Salamencite');
         await vi.advanceTimersByTimeAsync(600);
         const keys = [...disk.keys()];
-        expect(keys.some((k) => k.startsWith('battle-img:sM6:v1:items/Salamencite'))).toBe(true);
+        expect(keys.some((k) => k.startsWith('battle-img:sM6:rel-test:items/Salamencite'))).toBe(true);
         expect(keys.some((k) => k.endsWith('/icon'))).toBe(false);
     });
 });
@@ -190,7 +190,7 @@ describe('换赛季', () => {
         season = 'M7';
         await mod.acquireBattleIcon('items', 'Choice Scarf');
         expect(fetchBinary.mock.calls[1]![0]).toBe(
-            '/assets/encrypted/battle/M7/icons/items/Choice%20Scarf.bin',
+            '/data/rel-test/battle/M7/icons/items/Choice%20Scarf.bin',
         );
     });
 });

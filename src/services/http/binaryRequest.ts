@@ -5,34 +5,19 @@
  * 二进制资源。跨平台走 `uni.request({ responseType: 'arraybuffer' })`。
  */
 
-const baseUrl = (import.meta.env.VITE_API_BASE_URL ?? '') as string;
+/** 资产域：加密产物 /data、前端图片 /app/img、对战明文 /battle */
+const assetBase = (import.meta.env.VITE_ASSET_BASE_URL ?? '') as string;
 
 /**
- * dev 下绕开浏览器 HTTP 缓存的 cache-busting 参数。
+ * 构造资产域 URL（导出供 JSON 资产请求复用）。
  *
- * 服务端对 `/assets/encrypted/*` 下发 `immutable, max-age=31536000`，而本地 dev
- * **无 CDN 签名 token**（生产靠 `?sign&t` 换 URL 来 bust 缓存），URL 固定 → 换源
- * 重打包后普通刷新仍可能命中浏览器磁盘缓存里的旧字节，与 dev「应用缓存走内存、
- * 刷新即拉新」（见 `binaryStorage`）相悖。dev 下给 URL 加每次页面加载变化的
- * `_dc` 参数即可；ServeDir 忽略 query string，小程序端同样无害。
- * 模块加载时取一次：会话内恒定（应用缓存本就去重），刷新即变（强制重新校验）。
- */
-const devCacheBust = import.meta.env.DEV ? `_dc=${Date.now()}` : '';
-
-/**
- * 构造 `/assets/*` 静态资源绝对 URL（导出供 JSON 资产请求复用）。
- *
- * 注意：这里**不加** `/api/v1` 前缀（`request.ts` 里加）。
- *
- * 二进制资源全部是 `/assets/encrypted/*`，后端刻意把静态资源留在根路径 ——
- * CDN 回源地址与前端资源 URL 不随 API 版本变动。若在此补前缀会 404。
+ * 输入可以是相对路径（拼资产 base）、根路径或绝对 URL（原样透传）。
+ * release 已经体现在调用方传入的 `/data/<release>/...` 里：改数据即换 URL，
+ * 不需要 dev 的 `_dc` cache-bust。
  */
 export const buildAssetUrl = (path: string): string => {
     if (/^https?:\/\//.test(path)) return path;
-    const url = `${baseUrl.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
-    // dev 固定 URL + immutable 会卡在浏览器 HTTP 缓存；加一次性参数强制重新校验
-    if (!devCacheBust) return url;
-    return `${url}${url.includes('?') ? '&' : '?'}${devCacheBust}`;
+    return `${assetBase.replace(/\/$/, '')}/${path.replace(/^\//, '')}`;
 };
 
 export class BinaryRequestError extends Error {
@@ -124,7 +109,7 @@ function requestOnce(url: string, opts: BinaryRequestOptions): Promise<Uint8Arra
 
 /**
  * 下载二进制资源。
- * - 支持相对路径（前缀 `VITE_API_BASE_URL`）与绝对 URL
+ * - 相对路径按资产 base 拼接；绝对 URL 原样透传
  * - 网络错误 / 5xx 自动重试 `retries` 次；4xx 直接抛出
  */
 export async function fetchBinary(path: string, opts: BinaryRequestOptions = {}): Promise<Uint8Array> {

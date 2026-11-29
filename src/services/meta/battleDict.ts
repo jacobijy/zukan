@@ -6,16 +6,17 @@
  * 体量较大（moves ~172K），加载结果留在 module scope 跨页面复用；缺译回落 `en` → 原始键。
  */
 import { fetchAssetJson } from '@/services/http';
+import { battleUrl } from '@/services/resources/assetRelease';
 import type { BattleI18nEntry } from './types';
 
 export type BattleDictCategory = 'pokemon' | 'moves' | 'abilities' | 'items' | 'natures';
 
 export type BattleDict = Record<string, BattleI18nEntry>;
 
-/** 字典文件路径：历史赛季带 `${season}/` 段，当前赛季（null / 空）沿用根路径。 */
+/** 字典文件地址：历史赛季带 `${season}/` 段，当前赛季（null / 空）沿用根路径。 */
 function dictPath(season: string | null | undefined, category: BattleDictCategory): string {
     const suffix = `i18n/${category}.json`;
-    return season ? `assets/battle/${season}/${suffix}` : `assets/battle/${suffix}`;
+    return battleUrl(season ? `${season}/${suffix}` : suffix);
 }
 
 const dictPromises = new Map<string, Promise<BattleDict>>();

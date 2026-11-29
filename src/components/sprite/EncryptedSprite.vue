@@ -9,7 +9,7 @@
     <!-- 真失败（含 404 无立绘）：回落默认图，不裂图 -->
     <image
       v-else-if="failed"
-      src="/static/default.png"
+      :src="placeholderSrc"
       mode="aspectFit"
       :class="imgClass"
     />
@@ -29,7 +29,7 @@
  *
  * 默认行为是**渐进式两段加载**：先拉 96×96 的 `front`（约 2 KB）点亮，再换
  * 512×512 的 `home`（约 122 KB）。主 variant 404 时按 `fallbacks` 顺序回落，
- * 全链都没有才落 `/static/default.png`。体积对照与缺口清单见
+ * 全链都没有才落资产域 `/app/img/default.png`（`placeholderSrc`）。体积对照与缺口清单见
  * `@/constants/spriteVariants`。
  *
  * 本组件只负责把状态渲染成图片 / 骨架 / 默认图。道具图标用同一 composable 的
@@ -38,6 +38,9 @@
 import { computed } from 'vue'
 import { useEncryptedImage } from '@/composables/useEncryptedImage'
 import { SPRITE_PREVIEW, SPRITE_FALLBACKS, buildSpriteChain } from '@/constants/spriteVariants'
+import { appImage } from '@/services/resources/assetRelease'
+
+const placeholderSrc = appImage('default.png')
 
 interface Props {
   pokemonId: number

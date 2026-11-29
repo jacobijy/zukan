@@ -12,7 +12,7 @@
  *    PNG，而浏览器对 SVG 不做内容嗅探 → 永远裂图。
  * 3. **持久化 key 前缀**：两类各自独立索引 / 预算 / 跨版本清理，互不挤占。
  *    前缀本身已区隔种类，故磁盘 key 不再重复带目录名（保持 pokemon 的
- *    `sprite:v<ver>:<id>/<variant>` 格式不变，避免作废老缓存）。
+ *    `sprite:<release>:<id>/<variant>` 格式不变，避免作废老缓存）。
  */
 
 export type ImageKind = 'pokemon' | 'item';
@@ -25,11 +25,11 @@ export interface ImageKindSpec {
     /** uni storage 里的索引 key（索引小、要同步读，与 IDB 数据分开生命周期） */
     indexStorageKey: string;
     /**
-     * 该种类在服务器上的相对资源路径（`buildCdnUrl` 之前）。
+     * release 相对路径（`remoteDataUrl` 之前，如 `pokemon/25/home.bin`）。
      * pokemon 带 variant 子路径，item 忽略 variant（扁平 `<id>.bin`）。
      * id 为数字（pokemon/item）或字符串（对战图标，见 battleImage.ts）。
      */
-    remotePath: (id: number | string, variant: string) => string;
+    remoteRelPath: (id: number | string, variant: string) => string;
     /**
      * 持久层是否用 fs 后端（USER_DATA_PATH 存密文，200MB，小程序 / App）。
      *
@@ -46,7 +46,7 @@ const POKEMON: ImageKindSpec = {
     indexStorageKey: 'zukan_sprite_index',
     // 首屏常用图鉴常驻本地，配合 CACHE_CONFIG.fsBudgetMB / protectedIdMax
     fsBackend: true,
-    remotePath: (id, variant) => `/assets/encrypted/pokemon/${id}/${variant}.bin`,
+    remoteRelPath: (id, variant) => `pokemon/${id}/${variant}.bin`,
 };
 
 const ITEM: ImageKindSpec = {
@@ -55,7 +55,7 @@ const ITEM: ImageKindSpec = {
     persistRoot: 'item-img:',
     indexStorageKey: 'zukan_item_img_index',
     // 服务器上道具是扁平结构 encrypted-assets/items/<id>.bin（无 variant 子目录）
-    remotePath: (id) => `/assets/encrypted/items/${id}.bin`,
+    remoteRelPath: (id) => `items/${id}.bin`,
 };
 
 export const IMAGE_KINDS: Record<ImageKind, ImageKindSpec> = {

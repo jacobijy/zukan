@@ -18,7 +18,7 @@ const ctrl = vi.hoisted(() => ({
 }));
 
 vi.mock('@/services/http', () => ({
-    fetchAssetJson: async (path: string) => {
+    fetchMainDomainJson: async (path: string) => {
         ctrl.requests.push(path);
         if (path.startsWith('assets/config/entry-layout.version.json')) {
             if (ctrl.failVersion) throw new Error('network down');

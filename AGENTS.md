@@ -26,9 +26,15 @@
 
 ## 环境变量
 
-- `VITE_API_BASE_URL` — zukan-server 地址（含协议，末尾无斜杠）。`src/services/*`
-  （含 `resources/resourceManager.ts`、`resources/spriteCache.ts`）均通过该变量拼接远端 URL。
-  仓库根目录提供 `.env.development` 作为本地默认值（`http://localhost:8080`），连远端需自行覆盖。
+- `VITE_API_BASE_URL` — zukan-server 地址（含协议，末尾无斜杠），服务 `/api/v1` 与
+  主域公开 JSON（如入口布局 `/assets/config/**`）。
+- `VITE_ASSET_BASE_URL` — 资产域（含协议，末尾无斜杠）：加密产物 `/data/<release>/**`、
+  前端图片 `/app/img/**`、对战明文 `/battle/**`。开发默认指向 H5 dev server
+  （`http://localhost:4000`，dev middleware / proxy 负责直出与转发）；生产填
+  `https://assets.<domain>`，真机调试用 `.env.development.local` 覆盖成局域网地址。
+
+仓库根目录提供 `.env.development` 作为本地默认值（API `http://localhost:8080`、
+资产 `http://localhost:4000`），连远端需自行覆盖。
 
 ## 必须始终遵守的规则
 

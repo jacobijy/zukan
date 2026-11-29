@@ -59,7 +59,7 @@ export function itemIconStats(): {
     return itemEngine.stats();
 }
 
-/** 清理道具图标**磁盘**上除 `keepVersion` 外的所有版本密文（版本升级时调用） */
-export function pruneItemIconVersions(keepVersion: number): Promise<void> {
-    return itemPersist.pruneVersions(keepVersion);
+/** 清理道具图标**磁盘**上除 `keepRelease` 外的所有版本密文（release 变化时调用） */
+export function pruneItemIconVersions(keepRelease: string): Promise<void> {
+    return itemPersist.pruneVersions(keepRelease);
 }

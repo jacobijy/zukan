@@ -1,13 +1,14 @@
 /**
  * 探测器的资源种类表 —— 只服务开发者工具。
  *
- * pokemon / item 的路径**不在这里重写**，而是调 `imageKindSpec(...).remotePath`：
- * 工具要验证的正是生产代码请求的那个 URL，手抄一份迟早漂移，届时工具报「有图」
- * 而应用报 404，排查方向直接被带偏。
+ * pokemon / item 的路径**不在这里重写**，而是调 `imageKindSpec(...).remoteRelPath`
+ * 再经 `remoteDataUrl` 拼成生产 URL：工具要验证的正是应用请求的那个地址，手抄一份
+ * 迟早漂移，届时工具报「有图」而应用报 404，排查方向直接被带偏。
  *
  * badge / type 应用层还没消费（见 encryption-pipeline 4.5），路径只在本表定义。
  */
 import { imageKindSpec } from '@/services/resources/imageKind';
+import { remoteDataUrl } from '@/services/resources/assetRelease';
 import { SPRITE_DEGENDERED } from '@/constants/spriteVariants';
 import type { ProbeOutcome } from '@/services/devtools/assetProbe';
 
@@ -30,34 +31,34 @@ export const PROBE_KINDS: readonly ProbeKind[] = [
         label: '立绘',
         hasVariant: true,
         idHint: 'pokemon id（1–1025，形态 10001+）',
-        buildPath: (id, variant) => imageKindSpec('pokemon').remotePath(id, variant),
+        buildPath: (id, variant) => remoteDataUrl(imageKindSpec('pokemon').remoteRelPath(id, variant)) ?? '',
     },
     {
         id: 'item',
         label: '道具',
         hasVariant: false,
         idHint: 'PokeAPI item id（不是英文名）',
-        buildPath: (id) => imageKindSpec('item').remotePath(id, ''),
+        buildPath: (id) => remoteDataUrl(imageKindSpec('item').remoteRelPath(id, '')) ?? '',
     },
     {
         id: 'badge',
         label: '徽章',
         hasVariant: false,
         idHint: '徽章序号（1–77）',
-        buildPath: (id) => `/assets/encrypted/badges/${id}.bin`,
+        buildPath: (id) => remoteDataUrl(`badges/${id}.bin`) ?? '',
     },
     {
         id: 'type',
         label: '属性',
         hasVariant: false,
         idHint: 'PokeAPI type id（1–19）',
-        buildPath: (id) => `/assets/encrypted/types/${id}.bin`,
+        buildPath: (id) => remoteDataUrl(`types/${id}.bin`) ?? '',
     },
     {
         id: 'raw',
         label: '裸路径',
         hasVariant: false,
-        idHint: '直接填 /assets/encrypted/... （可试 fb/gen-9.bin 看非图片提示）',
+        idHint: '直接填 /data/<release>/... （可试 fb/gen-9.bin 看非图片提示）',
         buildPath: () => '',
     },
 ];

@@ -39,7 +39,7 @@
  * 探测器输入区。dev-only，文案硬编码中文（理由见 AssetProbeCard）。
  *
  * 路径不在本组件拼 —— 由 `devtools-options.ts` 的 kind 表构造，pokemon / item 那两条
- * 直接复用生产的 `imageKindSpec().remotePath`。工具要验证的正是生产请求的 URL。
+ * 直接复用生产的 `remoteDataUrl(imageKindSpec().remoteRelPath(...))`。工具要验证的正是生产请求的 URL。
  */
 import { computed, ref } from 'vue';
 import ChipRow from '@/components/calc/ChipRow.vue';

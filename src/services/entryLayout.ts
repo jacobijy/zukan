@@ -17,13 +17,16 @@
  * 版本文件用 `?t=` 绕开静态资源的 24h 缓存；完整布局的 URL 带 `?v=<version>`，
  * 同版本内容不可变，可正常吃缓存。
  *
+ * 入口布局属于**主域公开 JSON**（API base 的 `/assets/config/**`），不随资产
+ * release 变化，也不走资产域下载通道（`fetchAssetJson`）。
+ *
  * 远端 JSON 只决定「布局」：分区组成、分区标题 key、条目顺序。条目本身
  * （标题 / 描述 / 图标 / 跳转）仍在 `src/constants/entryConfig.ts` 的注册表里，
  * 未登记或重复的条目 key 由 `resolveSections` 丢弃。
  */
 import { shallowRef } from 'vue';
 import { resolveSections, type EntrySectionConfig, type ResolvedSection } from '@/constants/entryConfig';
-import { fetchAssetJson } from '@/services/http';
+import { fetchMainDomainJson } from '@/services/http';
 import bundledLayout from '@/static/config/entry-layout.json';
 
 /** 一份完整布局（本地缓存 / 程序包 / 远端共用的 JSON shape） */
@@ -158,7 +161,7 @@ async function syncLayout(): Promise<void> {
     // 每次同步前重读本地：缓存可能已被别的入口写入
     const local = pickBestLocalLayout();
     try {
-        const meta = await fetchAssetJson<unknown>(`${REMOTE_VERSION_PATH}?t=${Date.now()}`);
+        const meta = await fetchMainDomainJson<unknown>(`${REMOTE_VERSION_PATH}?t=${Date.now()}`);
         const remoteVersion = isRecord(meta) && isVersion(meta.version) ? meta.version : null;
         if (remoteVersion === null) throw new Error('版本文件缺少合法的 version（x.xxxx）');
 
@@ -168,7 +171,7 @@ async function syncLayout(): Promise<void> {
             return;
         }
 
-        const raw = await fetchAssetJson<unknown>(`${REMOTE_LAYOUT_PATH}?v=${remoteVersion}`);
+        const raw = await fetchMainDomainJson<unknown>(`${REMOTE_LAYOUT_PATH}?v=${remoteVersion}`);
         const remote = parseEntryLayout(raw);
         if (!remote) throw new Error('布局内容格式不合法');
         // 版本文件与完整布局必须同版本，避免「半更新」时套用错内容

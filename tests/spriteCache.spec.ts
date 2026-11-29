@@ -38,8 +38,9 @@ vi.mock('@/services/http', () => ({
     fetchBinary: (...args: unknown[]) => fetchBinary(...args),
     BinaryRequestError: FakeBinaryRequestError,
 }));
-vi.mock('@/services/resources/cdn', () => ({
-    buildCdnUrl: (path: string) => `https://cdn.test${path}`,
+// release 固定，远端 URL 形如 /data/v1/pokemon/{id}/home.bin
+vi.mock('@/services/resources/dataVersion', () => ({
+    currentAssetRelease: () => 'v1',
 }));
 
 /** createObjectURL / revokeObjectURL 的可观测替身 */
@@ -323,25 +324,8 @@ describe('clearSpriteCache', () => {
     });
 });
 
-describe('CDN 403 重签', () => {
-    it('403 时清密钥缓存并重试一次', async () => {
-        const mod = await freshModule();
-
-        fetchBinary.mockRejectedValueOnce(new FakeBinaryRequestError('forbidden', 403));
-        getKey
-            .mockResolvedValueOnce({ dek: 'stale', cdn: undefined })
-            .mockResolvedValueOnce({ dek: 'fresh', cdn: undefined });
-
-        const url = await mod.acquireSprite(1, 'home');
-
-        expect(url).toMatch(/^blob:mock\//);
-        expect(clearKeyCache).toHaveBeenCalledTimes(1);
-        expect(fetchBinary).toHaveBeenCalledTimes(2);
-        // 重试用的是新密钥
-        expect(decryptZukan).toHaveBeenCalledWith(expect.anything(), 'fresh');
-    });
-
-    it('非 403 错误直接抛出，不重签', async () => {
+describe('网络错误', () => {
+    it('错误直接抛出，不清密钥缓存', async () => {
         const mod = await freshModule();
 
         fetchBinary.mockRejectedValueOnce(new FakeBinaryRequestError('server error', 500));
@@ -370,7 +354,7 @@ interface Deferred {
 /** 按 fetchBinary 被调用的顺序记录 —— 即调度器真正放行的顺序 */
 let pendingFetches: Deferred[];
 
-/** url 形如 https://cdn.test/assets/encrypted/pokemon/{id}/home.bin */
+/** url 形如 /data/v1/pokemon/{id}/home.bin */
 function idFromUrl(url: string): number {
     const match = /\/pokemon\/(\d+)\//.exec(url);
     return match ? Number(match[1]) : -1;
@@ -851,92 +835,5 @@ describe('Blob MIME 按内容判定', () => {
         await acquireSprite(1, 'home');
 
         expect(blobTypes).toEqual(['image/png']);
-    });
-});
-
-describe('C1-A 清单 hash（imageManifest 注入）', () => {
-    function bytesOf(s: string): Uint8Array {
-        return new TextEncoder().encode(s);
-    }
-
-    it('清单 hash 命中时请求 URL 带 ?v=hash', async () => {
-        const { acquireSprite } = await freshModule();
-        const { refreshManifest } = await import('@/services/resources/imageManifest');
-        await refreshManifest({
-            fetch: async () =>
-                bytesOf(
-                    JSON.stringify({ files: { 'pokemon/1/home.bin': 'aabbccdd' } }),
-                ),
-        });
-
-        await acquireSprite(1, 'home');
-
-        expect(fetchBinary).toHaveBeenCalledWith(
-            'https://cdn.test/assets/encrypted/pokemon/1/home.bin?v=aabbccdd',
-            expect.anything(),
-        );
-    });
-
-    it('清单未收录 / 缺席时 URL 不带 ?v=（向后兼容）', async () => {
-        const { acquireSprite } = await freshModule();
-
-        await acquireSprite(1, 'home');
-
-        expect(fetchBinary).toHaveBeenCalledWith(
-            'https://cdn.test/assets/encrypted/pokemon/1/home.bin',
-            expect.anything(),
-        );
-    });
-
-    it('清单 hash 变化后再次取用走新 URL、不复用旧 Blob', async () => {
-        vi.useFakeTimers();
-        const { acquireSprite } = await freshModule();
-        const manifest = await import('@/services/resources/imageManifest');
-
-        await manifest.refreshManifest({
-            fetch: async () =>
-                bytesOf(JSON.stringify({ files: { 'pokemon/1/home.bin': 'aaa11111' } })),
-        });
-        const oldUrl = await acquireSprite(1, 'home');
-
-        await vi.advanceTimersByTimeAsync(manifest.MIN_REFRESH_INTERVAL_MS + 1_000);
-        await manifest.refreshManifest({
-            fetch: async () =>
-                bytesOf(JSON.stringify({ files: { 'pokemon/1/home.bin': 'bbb22222' } })),
-        });
-        const newUrl = await acquireSprite(1, 'home');
-
-        expect(newUrl).not.toBe(oldUrl);
-        expect(fetchBinary).toHaveBeenCalledTimes(2);
-        expect(fetchBinary).toHaveBeenLastCalledWith(
-            'https://cdn.test/assets/encrypted/pokemon/1/home.bin?v=bbb22222',
-            expect.anything(),
-        );
-        vi.useRealTimers();
-    });
-
-    it('清单快照翻转两侧 acquire/release 不 pin 住旧条目（release 前缀兜底）', async () => {
-        vi.useFakeTimers();
-        const mod = await freshModule();
-        const manifest = await import('@/services/resources/imageManifest');
-
-        await manifest.refreshManifest({
-            fetch: async () =>
-                bytesOf(JSON.stringify({ files: { 'pokemon/1/home.bin': 'aaa11111' } })),
-        });
-        await mod.acquireSprite(1, 'home');
-        expect(mod.spriteCacheStats().refs).toBe(1);
-
-        // 快照翻转：release 时当前 hash 已是新值，直接按新 hash 算 key 找不到旧条目
-        await vi.advanceTimersByTimeAsync(manifest.MIN_REFRESH_INTERVAL_MS + 1_000);
-        await manifest.refreshManifest({
-            fetch: async () =>
-                bytesOf(JSON.stringify({ files: { 'pokemon/1/home.bin': 'bbb22222' } })),
-        });
-
-        mod.releaseSprite(1, 'home');
-
-        expect(mod.spriteCacheStats().refs).toBe(0);
-        vi.useRealTimers();
     });
 });

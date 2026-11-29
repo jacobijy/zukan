@@ -1,9 +1,10 @@
 import uni from "@dcloudio/vite-plugin-uni";
+import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'path';
 import tailwindcss from 'tailwindcss';
 import autoprefixer from 'autoprefixer';
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import { UnifiedViteWeappTailwindcssPlugin as uvwt } from 'weapp-tailwindcss/vite';
 
 // vue-i18n@9.9 依赖 @intlify/*@9.9（其 message-compiler 导出 CompileErrorCodes），
@@ -68,10 +69,57 @@ function adaptWasmToWx(): any {
     };
 }
 
+
+/**
+ * 开发态资产域：让 `VITE_ASSET_BASE_URL` 指向 H5 dev server 时与生产同构。
+ * - `/app/img/**` 从仓库根 `cdn-img/` 直出（图片已移出安装包）
+ * - `/data/**`、`/battle/**` 由 server.proxy 转给 API（见下方 server.proxy）
+ */
+function devAppImageMiddleware() {
+  return {
+    name: 'zukan-dev-app-image',
+    apply: 'serve' as const,
+    configureServer(server: any) {
+      const root = path.resolve(__dirname, 'cdn-img');
+      const MIME: Record<string, string> = {
+        '.png': 'image/png',
+        '.jpg': 'image/jpeg',
+        '.jpeg': 'image/jpeg',
+        '.webp': 'image/webp',
+        '.gif': 'image/gif',
+        '.svg': 'image/svg+xml',
+      };
+      server.middlewares.use('/app/img', (req: any, res: any, next: any) => {
+        const urlPath = decodeURIComponent((req.url ?? '').split('?')[0]);
+        const file = path.resolve(root, '.' + urlPath);
+        if (file !== root && !file.startsWith(root + path.sep)) {
+          res.statusCode = 403;
+          res.end('forbidden');
+          return;
+        }
+        fs.stat(file, (err, st) => {
+          if (err || !st.isFile()) {
+            next();
+            return;
+          }
+          res.setHeader('Content-Type', MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream');
+          res.setHeader('Cache-Control', 'no-cache');
+          fs.createReadStream(file).pipe(res);
+        });
+      });
+    },
+  };
+}
+
 // https://vitejs.dev/config/
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  const env = loadEnv(mode, process.cwd(), '');
+  const apiBase = (env.VITE_API_BASE_URL || 'http://localhost:8080').replace(/\/$/, '');
+
+  return {
   plugins: [
     uni(),
+    ...(isH5 ? [devAppImageMiddleware()] : []),
     ...(isMp ? [adaptWasmToWx()] : []),
     // weapp-tailwindcss（仅小程序）：Tailwind v3 为斜杠/冒号/任意值类生成的选择器
     // 带反斜杠转义（`\/`、`\:`、`\[`…），WXSS 不支持选择器反斜杠转义，整个 app.wxss
@@ -112,6 +160,11 @@ export default defineConfig({
         '**/target/**',
       ],
     },
+    proxy: {
+      // 开发态资产域与生产同构：/data、/battle 转发给后端；/app/img 由上面的中间件直出。
+      '/data': { target: apiBase, changeOrigin: false },
+      '/battle': { target: apiBase, changeOrigin: false },
+    },
   },
   css: {
     postcss: {
@@ -130,4 +183,5 @@ export default defineConfig({
         : {}),
     }
   }
+  };
 });

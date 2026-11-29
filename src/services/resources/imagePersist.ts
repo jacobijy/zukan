@@ -63,16 +63,15 @@ import {
     imageBinaryStorage,
     type BinaryStorage,
 } from '@/infra/storage/binaryStorage';
-import { currentDataVersion } from '@/services/resources/dataVersion';
-import { hashForPath } from '@/services/resources/imageManifest';
+import { currentAssetRelease } from '@/services/resources/dataVersion';
 import type { ImageKindSpec } from '@/services/resources/imageKind';
 
 /** 索引落盘防抖：滚动时会连续写入几十条，逐条同步写 storage 会卡主线程 */
 const FLUSH_DELAY_MS = 500;
 
 interface ImageIndex {
-    /** 版本号。与 `currentDataVersion()` 不符时整份索引作废（DEK 轮换 / schema 变更） */
-    v: number;
+    /** 资产 release。与 `currentAssetRelease()` 不符时整份索引作废（数据发布 / schema 变更） */
+    v: string;
     /** key → 字节数。JS 对象保持插入序（字符串 key 非整数形态），即淘汰序 */
     e: Record<string, number>;
 }
@@ -86,13 +85,13 @@ export interface ImagePersist {
     saveBytes: (id: number | string, variant: string, encrypted: Uint8Array) => Promise<void>;
     /** 删除单条缓存（解密失败时调用 —— 盘上那份可能是旧 DEK 加密的） */
     dropBytes: (id: number | string, variant: string) => Promise<void>;
-    /** 清理除 `keepVersion` 外所有版本的密文与索引（版本升级时调用） */
-    pruneVersions: (keepVersion: number) => Promise<void>;
+    /** 清理除 `keepRelease` 外所有版本的密文与索引（release 变化时调用） */
+    pruneVersions: (keepRelease: string) => Promise<void>;
     stats: () => { enabled: boolean; entries: number; bytes: number; maxBytes: number };
 }
 
 function emptyIndex(): ImageIndex {
-    return { v: currentDataVersion(), e: {} };
+    return { v: currentAssetRelease() ?? '', e: {} };
 }
 
 /**
@@ -121,26 +120,24 @@ export function createImagePersist(
     let reconciled = false;
 
     /**
-     * 持久化是否生效。两种情况 no-op：
+     * 持久化是否生效。三种情况 no-op：
      * - dev 内存后端（`storageBackend === 'memory'`）—— 明确不持久化；
      * - 当前平台既没有 fs 后端、也没有 IDB —— 此时只能靠 `uniStorage`
-     *   （10MB），塞图片会把 FB bundle 顶出去，所以直接不启用。
+     *   （10MB），塞图片会把 FB bundle 顶出去，所以直接不启用；
+     * - release 尚未就绪 —— 缓存 key 没有版本，不能写入。
      *
      * **运行期判定**（不缓存到模块加载时的快照）：`hasFileSystemBackend()`
      * 每次重查 `wx`，因为小程序端 `wx` 是运行时注入的全局，import 那一刻
-     * 可能尚未就绪。
+     * 可能尚未就绪；release 也可能在页面加载后才到。
      */
-    const isPersistable = storageBackend !== 'memory' && (hasFileSystemBackend() || storageBackend === 'idb');
+    const canPersist = (): boolean =>
+        storageBackend !== 'memory' &&
+        (hasFileSystemBackend() || storageBackend === 'idb') &&
+        currentAssetRelease() !== null;
 
     function storageKey(id: number | string, variant: string): string {
-        const base = `${root}v${currentDataVersion()}:`;
-        // hash 段插在版本号之后：`sprite:v<ver>:<hash8>:<id>/<variant>`，仍以 `sprite:v<ver>:`
-        // 开头（pruneVersions 前缀匹配不受影响）；hash 未就绪（老后端 / 清单首拉未完成）回落旧
-        // 格式 `sprite:v<ver>:<id>/<variant>`，兼容历史磁盘缓存 —— 否则一次清单抖动就会让全量
-        // 已缓存图片 miss（这正是 C1-A 要消灭的「误连坐」，见 docs/caching/sprite-invalidation-c1.md）。
-        const hash = hashForPath(spec.remotePath(id, variant));
         const suffix = `${id}${variant ? `/${variant}` : ''}`;
-        return hash ? `${base}${hash}:${suffix}` : `${base}${suffix}`;
+        return `${root}${currentAssetRelease() ?? ''}:${suffix}`;
     }
 
     // ── 索引读写 ──────────────────────────────────────────────
@@ -161,7 +158,7 @@ export function createImagePersist(
         try {
             const raw = uni.getStorageSync(indexStorageKey) as unknown;
             const parsed = (typeof raw === 'string' && raw ? JSON.parse(raw) : raw) as ImageIndex | undefined;
-            if (parsed && parsed.v === currentDataVersion() && parsed.e && typeof parsed.e === 'object') {
+            if (parsed && parsed.v === currentAssetRelease() && parsed.e && typeof parsed.e === 'object') {
                 index = { v: parsed.v, e: parsed.e };
             } else {
                 index = emptyIndex();
@@ -206,7 +203,7 @@ export function createImagePersist(
      * 孤儿多活几秒无所谓，它们唯一的害处是不占预算却占磁盘。
      */
     function reconcile(): void {
-        if (reconciled || !isPersistable) return;
+        if (reconciled || !canPersist()) return;
         reconciled = true;
 
         void (async () => {
@@ -225,14 +222,12 @@ export function createImagePersist(
     // ── 淘汰 ──────────────────────────────────────────────────
 
     /**
-     * 解析 key 里的数字 id（`sprite:v1:123/front` → 123）用于保护集判断。
+     * 解析 key 里的数字 id（`sprite:<release>:123/front` → 123）用于保护集判断。
      * 取**末段**的纯数字前缀；取不到或非有限数返回 -1（不保护）。
      *
-     * 为什么是末段而不是 `split(':')[2]`：新 key 因 C1-A 多了 hash 段
-     * （`sprite:v1:a1b2c3d4:123/front`），[2] 会拿到 hash —— 若 hash 恰为全数字还会被误当
-     * 成保护 id。末段对 3 段（旧格式）与 4 段（hash 段存在）都成立；battle 等字符串键
-     * （`battle-img:sM6:v1:items/x`）末段非数字开头 → -1（该种类不设保护集，无碍）。
-     * 用 `slice(-1)` 而非 `.at(-1)`：`.at()` 是运行时方法，转译不降级，老 webview 不支持。
+     * battle 等字符串键（`battle-img:sM6:<release>:items/x`）末段非数字开头 → -1
+     * （该种类不设保护集，无碍）。用 `slice(-1)` 而非 `.at(-1)`：`.at()` 是运行时方法，
+     * 转译不降级，老 webview 不支持。
      */
     function keyId(key: string): number {
         const seg = key.split(':').slice(-1)[0] ?? '';
@@ -282,7 +277,7 @@ export function createImagePersist(
      * 或用户手动清了 IDB 留下的幽灵项。
      */
     async function loadBytes(id: number | string, variant: string): Promise<Uint8Array | null> {
-        if (!isPersistable) return null;
+        if (!canPersist()) return null;
         reconcile();
 
         const key = storageKey(id, variant);
@@ -309,7 +304,7 @@ export function createImagePersist(
      * 失败静默：持久化是纯优化，写不进去下次重下就好，不该影响当前这张图的显示。
      */
     async function saveBytes(id: number | string, variant: string, encrypted: Uint8Array): Promise<void> {
-        if (!isPersistable) return;
+        if (!canPersist()) return;
 
         const key = storageKey(id, variant);
         const idx = loadIndex();
@@ -340,7 +335,7 @@ export function createImagePersist(
      * 盘上那份可能是旧 DEK 加密的，留着会让每次刷新都重复一次「解密失败 → 重下」。
      */
     async function dropBytes(id: number | string, variant: string): Promise<void> {
-        if (!isPersistable) return;
+        if (!canPersist()) return;
 
         const key = storageKey(id, variant);
         const idx = loadIndex();
@@ -353,27 +348,27 @@ export function createImagePersist(
     }
 
     /**
-     * 清理**除 `keepVersion` 外**所有版本的密文与索引。由
-     * `resourceManager.pruneOtherVersions`（版本升级）调用，与 FB bundle 同一时机 ——
-     * 两者的版本前缀必须同步失效，否则 DEK 轮换后一方清了另一方没清。
+     * 清理**除 `keepRelease` 外**所有版本的密文与索引。由
+     * `resourceManager.pruneOtherVersions`（release 变化）调用，与 FB bundle 同一时机 ——
+     * 两者的版本前缀必须同步失效。
      *
      * 注意内存缓存的 `clear()`（登出）**不**调这里：磁盘上是密文，没有密钥解不开，
      * 留着不构成泄露，下个用户登录后还能直接命中。
      *
-     * 索引直接按 `keepVersion` 重置，不用 `currentDataVersion()` ——
-     * 调用点在 `setStoredDataVersion` **之前**，那时读到的还是旧版本号。
+     * 索引直接按 `keepRelease` 重置，不用 `currentAssetRelease()` ——
+     * 调用点在写入新 release **之前**，那时读到的还是旧值。
      */
-    async function pruneVersions(keepVersion: number): Promise<void> {
-        const keepPrefix = `${root}v${keepVersion}:`;
+    async function pruneVersions(keepRelease: string): Promise<void> {
+        const keepPrefix = `${root}${keepRelease}:`;
 
         // 索引整份作废：它只记一个版本，而留下来的那个版本的条目要靠 reconcile 重建。
         // 直接置空 + 允许再对账一次，孤儿会被收走。
-        index = { v: keepVersion, e: {} };
+        index = { v: keepRelease, e: {} };
         totalBytes = 0;
         reconciled = false;
         flushIndex();
 
-        if (!isPersistable) return;
+        if (!canPersist()) return;
         try {
             const all = await store.keys(root);
             const stale = all.filter((k) => !k.startsWith(keepPrefix));
@@ -384,9 +379,10 @@ export function createImagePersist(
     }
 
     function stats(): { enabled: boolean; entries: number; bytes: number; maxBytes: number } {
-        const idx = isPersistable ? loadIndex() : null;
+        const enabled = canPersist();
+        const idx = enabled ? loadIndex() : null;
         return {
-            enabled: isPersistable,
+            enabled,
             entries: idx ? Object.keys(idx.e).length : 0,
             bytes: idx ? totalBytes : 0,
             maxBytes,

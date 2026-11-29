@@ -167,7 +167,8 @@ beforeEach(() => {
     fsKeysCalls = 0;
     putFailKeys = new Set();
     keysCalls = 0;
-    kv = new Map();
+    // 资产 release 固定为 v1，沿用既有 key 断言格式 `sprite:v1:...`
+    kv = new Map([['zukan_data_version', 'v1']]);
 
     vi.stubGlobal('uni', {
         getStorageSync: (key: string) => kv.get(key) ?? '',
@@ -294,14 +295,14 @@ describe('索引跨刷新', () => {
         expect(second.spritePersistStats()).toMatchObject({ entries: 1, bytes: 3 });
     });
 
-    it('版本号不符时整份索引作废 —— 不能拿旧字节喂新 DEK', async () => {
+    it('release 不符时整份索引作废 —— 不能拿旧字节喂新 DEK', async () => {
         vi.useFakeTimers();
         const first = await freshPersist();
         await first.saveSpriteBytes(1, 'home', new Uint8Array([1, 2, 3]));
         await vi.advanceTimersByTimeAsync(600);
 
-        // 服务端 bump 了资源版本
-        kv.set('zukan_data_version', 2);
+        // 服务端发布了新 release
+        kv.set('zukan_data_version', 'v2');
 
         const second = await freshPersist();
         expect(second.spritePersistStats()).toMatchObject({ entries: 0, bytes: 0 });
@@ -472,7 +473,7 @@ describe('删除与版本清理', () => {
         await expect(mod.dropSpriteBytes(999, 'home')).resolves.toBeUndefined();
     });
 
-    it('pruneSpriteVersions 只删别的版本，保留 keepVersion', async () => {
+    it('pruneSpriteVersions 只删别的版本，保留 keepRelease', async () => {
         const mod = await freshPersist();
 
         fsDisk.set('sprite:v1:1/home', new Uint8Array([1]));
@@ -481,69 +482,21 @@ describe('删除与版本清理', () => {
         // fb 前缀不属于 sprite root，不该被清
         fsDisk.set('fb:v1:gen:1', new Uint8Array([4]));
 
-        await mod.pruneSpriteVersions(2);
+        await mod.pruneSpriteVersions('v2');
 
         expect([...fsDisk.keys()].toSorted()).toEqual(['fb:v1:gen:1', 'sprite:v2:1/home']);
     });
 
-    it('pruneSpriteVersions 用参数而不是存储里的版本号 —— 调用点在写新版本号之前', async () => {
+    it('pruneSpriteVersions 用参数而不是存储里的 release —— 调用点在写入新 release 之前', async () => {
         const mod = await freshPersist();
 
-        // 存储里还是旧版本 1，但要保留的是即将写入的 2
-        kv.set('zukan_data_version', 1);
+        // 存储里还是旧 release v1，但要保留的是即将写入的 v2
+        kv.set('zukan_data_version', 'v1');
         fsDisk.set('sprite:v2:1/home', new Uint8Array([1]));
 
-        await mod.pruneSpriteVersions(2);
+        await mod.pruneSpriteVersions('v2');
 
         expect(fsDisk.has('sprite:v2:1/home')).toBe(true);
-    });
-});
-
-describe('C1-A 清单 hash（imageManifest 注入）', () => {
-    const MB = 1024 * 1024;
-
-    it('hash 命中时磁盘 key 带 hash 段；未收录回落旧格式', async () => {
-        const mod = await freshPersist();
-        const { refreshManifest } = await import('@/services/resources/imageManifest');
-        await refreshManifest({
-            fetch: async () =>
-                new TextEncoder().encode(
-                    JSON.stringify({ files: { 'pokemon/1/home.bin': 'aabbccdd' } }),
-                ),
-        });
-
-        await mod.saveSpriteBytes(1, 'home', bytesOfSize(1000));
-        await mod.saveSpriteBytes(2, 'home', bytesOfSize(1000));
-
-        expect(fsDisk.has('sprite:v1:aabbccdd:1/home')).toBe(true);
-        expect(fsDisk.has('sprite:v1:2/home')).toBe(true);
-    });
-
-    it('保护集不受 hash 段干扰（含 hash 恰为全数字的情形）', async () => {
-        const mod = await freshPersist();
-        const { refreshManifest } = await import('@/services/resources/imageManifest');
-        // id=1 保护（hash 恰为全数字，最毒：若回退成 `split(':')[2]` 解析会把它误当 id
-        // 12345678 → 判定为非保护、首轮就被淘汰）；id=101 / 102 非保护。
-        await refreshManifest({
-            fetch: async () =>
-                new TextEncoder().encode(
-                    JSON.stringify({
-                        files: {
-                            'pokemon/1/home.bin': '12345678',
-                            'pokemon/101/home.bin': 'aabbccdd',
-                        },
-                    }),
-                ),
-        });
-
-        // 预算 40MB：保护 id=1(25MB) + 2×非保护 101,102(各20MB) = 65MB > 40 → 非保护先删
-        await mod.saveSpriteBytes(1, 'home', bytesOfSize(25 * MB));
-        await mod.saveSpriteBytes(101, 'home', bytesOfSize(20 * MB));
-        await mod.saveSpriteBytes(102, 'home', bytesOfSize(20 * MB));
-
-        expect(fsDisk.has('sprite:v1:12345678:1/home')).toBe(true);
-        expect(fsDisk.has('sprite:v1:aabbccdd:101/home')).toBe(false);
-        expect(fsDisk.has('sprite:v1:102/home')).toBe(false);
     });
 });
 
@@ -576,10 +529,6 @@ vi.mock('@/services/http', () => ({
     fetchBinary: (...args: unknown[]) => fetchBinary(...args),
     BinaryRequestError: FakeBinaryRequestError,
 }));
-vi.mock('@/services/resources/cdn', () => ({
-    buildCdnUrl: (path: string) => `https://cdn.test${path}`,
-}));
-
 /** 密文与明文用可区分的内容，好断言「落盘的是哪一份」 */
 const CIPHERTEXT = new Uint8Array([0x5a, 0x4b, 0x44, 0x58, 1, 1, 1]);
 const PLAINTEXT = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 2, 2, 2]);

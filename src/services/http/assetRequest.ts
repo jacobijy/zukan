@@ -1,11 +1,17 @@
 /**
- * 静态资源 JSON 请求（`/assets/*`，明文、无 `/api/v1` 前缀）。
+ * 明文 JSON 请求
  *
- * 与 `binaryRequest.fetchBinary` 同源（复用 `buildAssetUrl`），区别仅在响应按 JSON 解析。
- * 用于不加密的明文数据（如对战使用率 `/assets/battle/*.json`）。
+ * 两个通道，**不要混用**：
+ * - `fetchAssetJson`：资产域 `${VITE_ASSET_BASE_URL}/battle/**`、`/data/current.json`
+ *   等公开数据（不带 `/api/v1` 前缀）；
+ * - `fetchMainDomainJson`：主域公开配置 `${VITE_API_BASE_URL}/assets/config/**`
+ *   （入口卡片布局，不属于资产域、不随 release 变化）。
+ *
+ * 与 `binaryRequest.fetchBinary` 同源：前者复用资产 base，后者复用主域 base；
+ * 响应均按 JSON 解析。网络错误 / 5xx 重试一次，4xx 直接抛出。
  */
 import { buildAssetUrl } from './binaryRequest';
-import { RestRequestError } from './request';
+import { RestRequestError, buildMainDomainUrl } from './request';
 
 interface AssetJsonOptions {
     /** 默认 30_000 ms */
@@ -37,9 +43,7 @@ function requestOnce<T>(url: string, opts: AssetJsonOptions): Promise<T> {
     });
 }
 
-/** 拉取静态 JSON 资产；网络错误 / 5xx 重试一次，4xx 直接抛出。 */
-export async function fetchAssetJson<T>(path: string, opts: AssetJsonOptions = {}): Promise<T> {
-    const url = buildAssetUrl(path);
+async function requestWithRetry<T>(url: string, opts: AssetJsonOptions): Promise<T> {
     try {
         return await requestOnce<T>(url, opts);
     } catch (err) {
@@ -50,4 +54,14 @@ export async function fetchAssetJson<T>(path: string, opts: AssetJsonOptions = {
         }
         throw e;
     }
+}
+
+/** 拉取资产域明文 JSON（对战数据、release 指针等）。 */
+export function fetchAssetJson<T>(path: string, opts: AssetJsonOptions = {}): Promise<T> {
+    return requestWithRetry<T>(buildAssetUrl(path), opts);
+}
+
+/** 拉取主域公开 JSON（入口布局等，**不**走资产域）。 */
+export function fetchMainDomainJson<T>(path: string, opts: AssetJsonOptions = {}): Promise<T> {
+    return requestWithRetry<T>(buildMainDomainUrl(path), opts);
 }

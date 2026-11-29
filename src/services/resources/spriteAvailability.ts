@@ -39,7 +39,7 @@
  * 那会把一次偶然的 404 永久固化成「这个形态没图」。
  */
 
-import { currentDataVersion } from '@/services/resources/dataVersion';
+import { currentAssetRelease } from '@/services/resources/dataVersion';
 
 /** uni storage 的 key。整份记录一条 KV，读写都是同步的短字符串。 */
 const STORAGE_KEY = 'zukan_sprite_avail';
@@ -58,8 +58,8 @@ interface AvailEntry {
 }
 
 interface AvailIndex {
-    /** 版本号；与 `currentDataVersion()` 不符时整份作废 */
-    v: number;
+    /** 资产 release；与 `currentAssetRelease()` 不符时整份作废 */
+    v: string;
     /** `<id>/<主 variant>` → 记录。只存偏离默认的条目 */
     e: Record<string, AvailEntry>;
 }
@@ -71,7 +71,7 @@ let flushTimer: ReturnType<typeof setTimeout> | null = null;
 const FLUSH_DELAY_MS = 500;
 
 function emptyIndex(): AvailIndex {
-    return { v: currentDataVersion(), e: {} };
+    return { v: currentAssetRelease() ?? '', e: {} };
 }
 
 function entryKey(id: number, variant: string): string {
@@ -88,7 +88,7 @@ function loadIndex(): AvailIndex {
     try {
         const raw = uni.getStorageSync(STORAGE_KEY) as unknown;
         const parsed = (typeof raw === 'string' && raw ? JSON.parse(raw) : raw) as AvailIndex | undefined;
-        if (parsed && parsed.v === currentDataVersion() && parsed.e && typeof parsed.e === 'object') {
+        if (parsed && parsed.v === currentAssetRelease() && parsed.e && typeof parsed.e === 'object') {
             index = { v: parsed.v, e: parsed.e };
         } else {
             index = emptyIndex();
@@ -207,19 +207,19 @@ export function forgetSprite(id: number, variant: string): void {
 // ── 维护 ──────────────────────────────────────────────────────
 
 /**
- * 版本升级时整份重置。由 `resourceManager.pruneOtherVersions` 调用，与 FB bundle /
+ * release 变化时整份重置。由 `resourceManager.pruneOtherVersions` 调用，与 FB bundle /
  * 密文缓存同一时机 —— 资源换了一版，旧的"哪个 variant 能用"结论不再可信。
  *
- * 按 `keepVersion` 而非 `currentDataVersion()`：调用点在 `setStoredDataVersion`
- * **之前**，那时读到的还是旧版本号（与 `imagePersist.pruneVersions` 同一约定）。
+ * 按 `keepRelease` 而非 `currentAssetRelease()`：调用点在写入新 release **之前**，
+ * 那时读到的还是旧值（与 `imagePersist.pruneVersions` 同一约定）。
  */
-export function pruneSpriteAvailability(keepVersion: number): void {
-    index = { v: keepVersion, e: {} };
+export function pruneSpriteAvailability(keepRelease: string): void {
+    index = { v: keepRelease, e: {} };
     flush();
 }
 
 /** 供测试与排障：条目数与当前版本 */
-export function spriteAvailabilityStats(): { entries: number; version: number } {
+export function spriteAvailabilityStats(): { entries: number; version: string } {
     const idx = loadIndex();
     return { entries: Object.keys(idx.e).length, version: idx.v };
 }

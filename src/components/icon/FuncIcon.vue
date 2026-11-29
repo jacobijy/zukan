@@ -11,6 +11,7 @@
 </template>
 
 <script lang="ts">
+import { appImage } from '@/services/resources/assetRelease';
 /** 功能性彩色图标名（实心彩套，源 SVG 在 scripts/icons/func/） */
 export type FuncIconName =
     // 宝可梦详情信息卡
@@ -29,20 +30,20 @@ export type FuncIconName =
     | 'pokemon'
     | 'stats';
 
-/** 功能图标的彩素位图（/static 在 H5 与小程序均按绝对路径访问）。 */
+/** 功能图标的彩素位图（资产域 `/app/img`，H5 与小程序同一 <image> 渲染）。 */
 const RASTER_ICONS: Record<FuncIconName, string> = {
-    height: '/static/img/func-icons/height.png',
-    weight: '/static/img/func-icons/weight.png',
-    details: '/static/img/func-icons/details.png',
-    ability: '/static/img/func-icons/ability.png',
-    power: '/static/img/func-icons/power.png',
-    accuracy: '/static/img/func-icons/accuracy.png',
-    up: '/static/img/func-icons/up.png',
-    battle: '/static/img/func-icons/battle.png',
-    defense: '/static/img/func-icons/defense.png',
-    move: '/static/img/func-icons/move.png',
-    pokemon: '/static/img/func-icons/pokemon.png',
-    stats: '/static/img/func-icons/stats.png',
+    height: appImage('func-icons/height.png'),
+    weight: appImage('func-icons/weight.png'),
+    details: appImage('func-icons/details.png'),
+    ability: appImage('func-icons/ability.png'),
+    power: appImage('func-icons/power.png'),
+    accuracy: appImage('func-icons/accuracy.png'),
+    up: appImage('func-icons/up.png'),
+    battle: appImage('func-icons/battle.png'),
+    defense: appImage('func-icons/defense.png'),
+    move: appImage('func-icons/move.png'),
+    pokemon: appImage('func-icons/pokemon.png'),
+    stats: appImage('func-icons/stats.png'),
 };
 </script>
 
