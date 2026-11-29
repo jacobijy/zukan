@@ -36,7 +36,7 @@
     "build:mp-lark": "uni build -p mp-lark",
     "build:mp-qq": "uni build -p mp-qq",
     "build:mp-toutiao": "uni build -p mp-toutiao",
-    "build:mp-weixin": "node scripts/copy-wasm.mjs && node scripts/build-icons.mjs && uni build -p mp-weixin && node scripts/slim-mp-weixin.mjs",
+    "build:mp-weixin": "node scripts/copy-wasm.mjs && node scripts/build-icons.mjs && uni build -p mp-weixin",
     "build:mp-xhs": "uni build -p mp-xhs",
     "build:quickapp-webview": "uni build -p quickapp-webview",
     "build:quickapp-webview-huawei": "uni build -p quickapp-webview-huawei",
