@@ -56,7 +56,7 @@
 |---|---|---|
 | wasm 实例化 `BufferSource argument is empty` | watch 期间 `copyFileSync` 非原子（先截断成 0 再写），监听器抓到 0 字节拷进 dist；该空文件 mtime 够新，此后一直不重拷 | 拷包内资源用**原子写**：同目录 `.tmp` + `rename`（`copy-wasm.mjs` 已改） |
 | 文件放进 src 但小程序包里找不到 | 只有 **src/static** 下的文件才会被原样拷进包 | 包内资源放 src/static |
-| 上传超 2MB | 单主包/分包 ≤ 2MB、整包 ≤ 30MB | `slim-mp-weixin.mjs` 从**产物**剔除未用的 s/l 档（源与测试保留） |
+| 上传超 2MB | 单主包/分包 ≤ 2MB、整包 ≤ 30MB | 前端图片已外置到资产域 `/app/img/**`（源 `cdn-img/`）；包内只留 wasm / 字体 / 样式 / JSON |
 | 误判包体虚高（显示 4.x M） | `du -sh` 小文件按 4K 块对齐 | 用 `find . -type f -printf '%s\n' \| awk '{s+=$1}END{print s}'` 算真实字节 |
 | 无法真机预览 / 上传，appid 是 `touristappid` | `manifest.json` 的 appid 留空 | 发布前填真实 appid |
 

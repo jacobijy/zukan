@@ -41,7 +41,7 @@ src/components/
 src/composables/ 跨组件复用的组合式逻辑：useEncryptedImage（加密图片的视口懒加载 /
              离屏取消 / 引用配对，EncryptedSprite 与 ItemIcon 共用）
 src/constants/   跨文件共享的数据表（pokemonTypes、generations、spriteVariants、
-             versionIcons（PokeAPI version_id→HOME 软件图标，纯静态 /static 非加密，
+             versionIcons（PokeAPI version_id→HOME 软件图标，资产域 /app/img 非加密，
              详情页图鉴描述版本切换用，见 software-icons.md））
 src/pages/<name>/<name>-options.ts   仅该页用的选项/常量表
 ```

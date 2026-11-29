@@ -18,7 +18,7 @@ apk/ipa，也不做云打包**——只共享编译后的资源。
 VS Code (Remote-SSH)  ──编辑──▶  Linux 192.168.100.100
                                   │ pnpm build:app
                                   ▼
-                            dist/build/app（本地打包资源，约 2.6 MiB）
+                            dist/build/app（本地打包资源，前端图片已外置，体积以实测为准）
                                   │ Mutagen / Python 调用 rsync（局域网，毫秒~2s）
                                   ▼
                             Mac 本地目录 ── 拷贝进离线 SDK 工程 apps/<appid>/
@@ -84,10 +84,10 @@ pnpm build:app
 | `app.css` + `pages/**.css` | 样式（逻辑单文件，样式按页拆分） |
 | `uni-app-view.umd.js`、`__uniapp*.js` | 视图层与内置组件 |
 | `manifest.json` | App 配置（`@platforms: android/iPhone/iPad`，一套资源三端共用） |
-| `static/` | wasm、字体、属性/软件图标、样式等 |
+| `static/` | wasm、字体、样式、编译期内联的 enums/config（前端图片已外置到资产域 `/app/img`，不在产物内） |
 | `__uniappview.html` | 启动入口（`launch_path`） |
 
-当前产物约 **2.6 MiB / 130 个文件**。
+产物不再包含前端图片（约 1.5 MB），体积较此前明显下降；具体数字以实测为准。
 
 #### 边改边重建
 

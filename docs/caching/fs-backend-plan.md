@@ -40,18 +40,17 @@
    只要小程序 / App 接上一个**可用的持久化后端**，这条「按本地存在性决定」自动成立。
    **需要新代码。**
 
-2. **按后端下发版本号决定是否重下。**
-   已经跑通，不需要新做。FB 侧 `fb:v{N}` 前缀 + `pruneOtherVersions`，
-   图片 / 道具的 `pruneSpriteVersions` / `pruneItemIconVersions` 接同一个版本号，
+2. **按资产 release 决定是否重下。**
+   已经跑通，不需要新做。FB 侧 `fb:<release>` 前缀 + `pruneOtherVersions`，
+   图片 / 道具的 `pruneSpriteVersions` / `pruneItemIconVersions` 接同一个 release，
    `boot.ts` 启动比对不一致就清旧前缀。只要新的 fs 后端支持 `keys(prefix)` / `delete`
    （版本清理要按前缀枚举），这条就能覆盖新后端。**不需要新代码**（见下「实现要点」第 3 步）。
 
 3. **H5 交给浏览器 cache 自行决定。**
-   **对加密资源不成立，按原状保持。** CDN 签名 URL 带 `?sign&t`，`t` 每次签都不同，
-   URL 变则浏览器必然 cache miss —— HTTP cache 在这条链上从头到尾没起作用
-   （`imageCache.ts` 文件头明确写了）。H5 的跨刷新缓存靠的是 IndexedDB 存密文
-   （`idbStorage` 后端），不是浏览器 cache。真正由浏览器 cache 管的是**非加密**静态资源
-   （`/static/`、对战明文 JSON），而那些本来就不走 `fetchBinary`。这一条不产生改动。
+   **对加密资源仍按原状保持。** 加密资源 URL 为 `/data/<release>/**` 且服务端 immutable，
+   同一 release 内不变；数据发布换 release 即换 URL，浏览器缓存自然失效。
+   H5 的跨刷新缓存仍主要靠 IndexedDB 存密文（`idbStorage` 后端）。
+   由浏览器 cache 管的是**非加密**静态资源（`/app/img/**`、对战明文 JSON）。这一条不产生改动。
 
 ## 实现要点
 
@@ -210,12 +209,15 @@ H5 上 `storageBackend === 'idb'`，自然走默认 `binaryStorage`（IDB），�
 **统一实现**：`evictToBudget()` 先按当前顺序（插入序）挑候选，若后端能报 mtime
 （fs），则按 mtime 升序排（最旧先删）。用一个 `sortKey` 回调把两种后端接起来：
 IDB 给 `key → 插入序号`，fs 给 `key → mtime`。保护集判断（`id <= protectedIdMax`）
-在两种后端都生效，从 key 字符串里解析 id（`sprite:v1:123/front` → 取 `123`）。
+在两种后端都生效，从 key 字符串里解析 id（`sprite:<release>:123/front` → 取 `123`）。
 
 ### 4. （可选，单独提交）下载去重：加密资源统一下载入口
 
+> **已过时**：CDN 签名（`buildCdnUrl` / `CdnToken` / 403 重签）已随统一资产域退役，
+> 本节代码片段仅保留当时的思路（把「拼 URL → 下载」收口）。
+
 `resourceManager.fetchDecrypted`（`:153/:160`）与 `imageCache.fetchBytes`（`:243/:250`）
-各写了一份几乎相同的「`getKey` → `buildCdnUrl` → `fetchBinary` → 403 重签重下」编排。
+各写了一份几乎相同的「`getKey` → `remoteDataUrl` → `fetchBinary` → 失败重试」编排。
 （注：两处的**失败重试策略不完全一样** —— resourceManager 是解密/解码失败后删 cacheKey
 整轮重下、且 `allowKeyRetry=false` 时不再重签；imageCache 是密文解密失败删盘上那份。
 这层差异**留在调用方**，不并入新函数。）

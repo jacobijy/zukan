@@ -57,7 +57,7 @@ CommonJS 加载、复用其内部 `cleanSvg`/`canonical`/`walkVue` 重写为「�
 单色字体表达不了多色，资料/功能/我的三页的 **16 枚入口图标**（图鉴、属性、
 招式、特性、道具、对战资料、伤害、能力值、对战模拟、队伍、模板、数据统计、
 收藏、设置、历史、开发者工具）全部走
-`src/static/img/hub-icons/*.png` + `<image>` 两端统一渲染；唯一数据源在
+`cdn-img/hub-icons/*.png`（发布到资产域 `/app/img`） + `<image>` 两端统一渲染；唯一数据源在
 `HubIcon.vue` 的 `RASTER_ICONS` 映射（`Record<HubIconName, string>`，无字形兜底分支）。
 
 2026-10 起换成 3D 炫彩插画套（深蓝近黑描边 + 蓝/红/金高饱和渐变 + 精灵球母题），
@@ -255,16 +255,17 @@ WXSS 是触摸端样式，**不支持 `:hover` 伪类**（也不支持只在桌�
 
 微信限制：**单个主包/分包 ≤ 2MB，整包 ≤ 30MB**（见微信「分包加载」文档）。
 
-属性贴纸（01–18 × s/m/l）和招式分类（× s/m/l）在**源目录是刻意保留的成套资源**，
-由 `tests/typeIcons.spec.ts` / `tests/moveCategory.spec.ts` 守护「文件存在」，H5 也会
-用到全部尺寸 —— 所以**不能删源文件**。但当前小程序 UI 只渲染 `m` 档
-（TypeBadgeIcon / MoveCard 的调用都传 `m`）。`scripts/slim-mp-weixin.mjs` 在
-`uni build` 之后从**产物**剔除 s/l（共 42 个文件），源与测试不受影响。
+前端图片（属性贴纸、招式分类、作品徽章、栏目 / 功能图标、蛋组图标、默认占位图）
+已**全部移出安装包**：源目录 `cdn-img/**`，运行时由资产域 `/app/img/**` 下发
+（`appImage()` 拼绝对 URL）。因此主包体积较外置前下降约 1.5 MB，属性贴纸的全部
+尺寸（s/m/l）也不再影响小程序体积；`scripts/slim-mp-weixin.mjs` 的产物裁剪随之退役。
 
-- 仅 `build:mp-weixin` 执行；dev 产物保留全套（模拟器不卡 2MB，便于验证未来尺寸）。
-- 小程序接入列表（s）/详情（l）贴纸时，从 `slim-mp-weixin.mjs` 的规则里删掉对应项。
+小程序后台的合法域名收敛为**一个资产域**（`request` + `downloadFile`），API 域单独保留；
+`<image>` 只能绝对地址，`VITE_ASSET_BASE_URL` 在真机调试时要指向手机可访问的主机
+（局域网 IP 或线上资产域），相对路径会落回包内并 404。
 
-当前发布产物实测约 **1.41 MiB（1,481,792 字节）**，主包达标。
+当前发布产物实测 **1,140,860 字节（约 1.09 MiB）**，主包达标（2026-11，图片外置后）。
+后续改资源结构时请重新实测并更新此处数字。
 注意别用 `du -sh` 判断（小文件按 4K 块对齐会严重虚高，曾显示 4.1M），
 用 `find . -type f -printf '%s\n' | awk '{s+=$1}END{print s}'` 算真实字节。
 

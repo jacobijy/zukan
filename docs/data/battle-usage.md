@@ -9,8 +9,8 @@
 
 ## 总览
 
-- 数据前缀：**`/assets/battle/`**（明文 JSON，公开、CDN 回源，短缓存）。
-- 图标前缀：**`/assets/encrypted/battle/${season}/icons/`**（ZKDX 密文、immutable，DEK 公开、匿名可获取）。
+- 数据前缀：**`/battle/`**（明文 JSON，公开、CDN 回源，短缓存）。
+- 图标前缀：**`/data/<release>/battle/${season}/icons/`**（ZKDX 密文、immutable，DEK 公开、匿名可获取）。
 - 精灵标识：**Showdown 风格 slug**（`salamence`、`ninetales-alola`），不是数字 id。
 - 对战格式：`Singles`（单打）/ `Doubles`（双打）。
 - 多语言：9 种（`en, zh-Hans, zh-Hant, ja, de, fr, es, it, ko`）。
@@ -32,15 +32,15 @@
 **排行榜页**（一次拉三份，可缓存）：
 
 ```
-GET /assets/battle/leaderboard.json   # 排名 -> slug 列表
-GET /assets/battle/i18n/pokemon.json  # slug -> 显示名
-GET /assets/battle/link.json          # slug -> 图鉴物种（点进详情/取图鉴图片）
+GET /battle/leaderboard.json   # 排名 -> slug 列表
+GET /battle/i18n/pokemon.json  # slug -> 显示名
+GET /battle/link.json          # slug -> 图鉴物种（点进详情/取图鉴图片）
 ```
 
 **单只详情页**（按需）：
 
 ```
-GET /assets/battle/p/<Singles|Doubles>/<slug>.json
+GET /battle/p/<Singles|Doubles>/<slug>.json
 # rows 里的 name 是英文引用名，用 i18n/<类别>.json 翻译
 ```
 
@@ -62,16 +62,16 @@ GET /assets/battle/p/<Singles|Doubles>/<slug>.json
 - `season` 当前赛季；`dataVersion` 数据版本（= 构建时间戳），**用作缓存失效键**。
 - `generatedAt` 上游生成时间（上游约每日刷新）。
 
-## 历史赛季（`/assets/battle/<season>/`）
+## 历史赛季（`/battle/<season>/`）
 
 **当前赛季**数据在根路径（上文各节）；**历史赛季**（M1–M5，`meta.seasons` 除 `season` 外的
 赛季）各自一个子树，内部结构与根完全相同，仅替换赛季段：
 
 ```
-/assets/battle/M5/leaderboard.json
-/assets/battle/M5/p/<Singles|Doubles>/<slug>.json
-/assets/battle/M5/link.json
-/assets/battle/M5/i18n/{pokemon,moves,abilities,items,natures}.json
+/battle/M5/leaderboard.json
+/battle/M5/p/<Singles|Doubles>/<slug>.json
+/battle/M5/link.json
+/battle/M5/i18n/{pokemon,moves,abilities,items,natures}.json
 ```
 
 - `meta.json` 始终在根，`seasons` 数组声明全部可用赛季（当前 + 历史），供前端渲染赛季切换。
@@ -190,7 +190,7 @@ GET /assets/battle/p/<Singles|Doubles>/<slug>.json
 来自 `meta.json`（当前 `M6`），密文前缀：
 
 ```
-/assets/encrypted/battle/${season}/icons/...
+/data/<release>/battle/${season}/icons/...
 ```
 
 | 类别 | 密文路径（相对 icons） | 文件名键 | 尺寸 | 数量 |
@@ -198,7 +198,7 @@ GET /assets/battle/p/<Singles|Doubles>/<slug>.json
 | 精灵 | `pokemon/<slug>.bin` | 精灵 slug（基础或战斗形态） | 128×128 | 350 |
 | 属性 | `types/<type>.bin` | 属性英文名**小写** | 64×64 | 18 |
 | 道具 | `items/<name>.bin` | 道具**英文显示名** | 40×40 | 159 |
-| 形态清单 | **明文** `/assets/battle/icons/forms.json` | — | — | 80 基础 |
+| 形态清单 | **明文** `/battle/icons/forms.json` | — | — | 80 基础 |
 
 ### 加载与解密（每个图标）
 
@@ -207,7 +207,7 @@ GET /assets/battle/p/<Singles|Doubles>/<slug>.json
 
 ```
 1. 取 DEK：getKey()  →  GET /api/v1/zukan/key（公开，匿名可访问，见 ../security/auth-session.md）
-2. 拉密文：GET /assets/encrypted/battle/${season}/icons/<类别>/<键>.bin
+2. 拉密文：GET /data/<release>/battle/${season}/icons/<类别>/<键>.bin
 3. 解密：  decryptZukan(bytes, dek)   →  明文 PNG 字节
 4. 显示：  URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))  →  <image :src>
 ```
@@ -226,9 +226,9 @@ GET /assets/battle/p/<Singles|Doubles>/<slug>.json
 
 ```
 rows item.name "Garchompite Z"
-  → /assets/encrypted/battle/M6/icons/items/Garchompite%20Z.bin
+  → /data/<release>/battle/M6/icons/items/Garchompite%20Z.bin
 rows item.name "Choice Scarf"
-  → /assets/encrypted/battle/M6/icons/items/Choice%20Scarf.bin
+  → /data/<release>/battle/M6/icons/items/Choice%20Scarf.bin
 ```
 
 图标只覆盖对战中实际被持有的 159 个道具；`i18n/items.json` 多 7 个 0 出场键（基础树果 /

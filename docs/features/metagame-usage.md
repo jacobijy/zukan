@@ -4,7 +4,7 @@
 （不加密），字段契约见 [../data/battle-usage.md](../data/battle-usage.md)。
 
 要点：标识为 Showdown **slug**（非数字 id）；上游排行榜**只给名次、无使用率数值**；
-单只配置含 6 组；**历史赛季已发布**（`/assets/battle/<season>/` 子树，见
+单只配置含 6 组；**历史赛季已发布**（`/battle/<season>/` 子树，见
 [../data/battle-usage.md](../data/battle-usage.md)「历史赛季」）。
 
 ## 1. 使用率排行榜 `pages/meta/meta`
@@ -14,7 +14,7 @@
 - 用 `components/archive/ArchiveListShell.vue`：DetailNavbar + `#list` 里的单列 68px 定高虚拟列表（VirtualList 由本页注入，见 archive.md「ArchiveListShell 不含 VirtualList」）。
 - `#tools`：`meta/FormatSwitch.vue`（单人/双人）+ `meta/SeasonSwitch.vue`（赛季切换；
   `seasons` 来自 `meta.json`，当前季标签 = `meta.season`）。历史季选中后 `service.ts` 走
-  `/assets/battle/<season>/` 子树（当前季仍走根路径）；历史季数据缺失（404）时优雅降级为空态。
+  `/battle/<season>/` 子树（当前季仍走根路径）；历史季数据缺失（404）时优雅降级为空态。
 - 行组件 `meta/UsageRankingRow.vue`：名次徽标（`meta/RankBadge.vue`，前三名金/银/铜
   三色皇冠，第四名起显示两位序号）+ 精灵图 + 名称（+形态小字）；
   **无百分比 / 进度条**（上游 leaderboard 无数值）。
@@ -33,7 +33,7 @@
 
 **道具行的图标**：道具行名称左侧用对战数据的道具图标，由 `meta/BattleItemIcon.vue` 渲染，
 而非统一 bag glyph。图标走 **ZKDX 加密通道**（`resources/battleImage.ts`：
-`/assets/encrypted/battle/<赛季>/icons/items/<英文显示名>.bin`，赛季取 `meta.json` 的
+`/data/<release>/battle/<赛季>/icons/items/<英文显示名>.bin`，赛季取 `meta.json` 的
 `season`，immutable / 按赛季版本化）。文件名就是 rows 的 `item.name`（含空格
 `encodeURIComponent`，无需映射）；图标只覆盖对战中实际被持有的道具，404
 （DEK 公开、匿名可正常出图）时回落琥珀 bag glyph。槽位 32px，与其它分区行高一致。

@@ -75,7 +75,8 @@ tools/                         # 数据处理脚本（python / typescript）
 分区组成与条目顺序来自布局文件 `src/static/config/entry-layout.json`（按 key 引用条目，
 自由组合，如 `notice` 公告同时进功能列表与资料页「资讯」分区）。布局采用**版本共识**：
 程序包内置一份 + 本地缓存，启动时只探测服务器资源的版本文件
-（`/assets/config/entry-layout.version.json`），版本不一致才下载完整布局并落盘，
+（主域公开 JSON `/assets/config/entry-layout.version.json`，不随资产 release 迁移），
+版本不一致才下载完整布局并落盘，
 故已发布项目改布局无需重新构建前端代码（实现见 `src/services/entryLayout.ts`）。
 title/desc/meta 存 i18n key，动态条目计数走 `countOf` 字段
 （见 [../features/notices-page.md](../features/notices-page.md) 入口段）。
@@ -138,7 +139,7 @@ DEK 走鉴权接口 `/api/v1/zukan/key`，由 `services/session/key.ts::getKey()
   不是「第 N 世代新增的宝可梦」。默认世代 `DEFAULT_GEN_ID = 9`，与 `LATEST_GEN_ID = 9`（`boot.ts`）一致。
 - **五表 join**：`pokemon.ts` 把 `baseEntries`/`statEntries`/`typeEntries`/`abilityEntries`
   按 id join 成 UI 模型（`eggGroupEntries` 解码但未使用）。join 后 `name` 为 `pokemon-{id}` 占位、
-  `image` 为 `/static/default.png`——卡面图走加密图片通道，名称由 i18n 名称组注入，见
+  `image` 为资产域 `/app/img/default.png`——卡面图走加密图片通道，名称由 i18n 名称组注入，见
   [../data/bundle-decode.md](../data/bundle-decode.md)。
 - **筛选在全量默认形态上做，不分页**：页面经 `setCriteria()` **全量替换**条件（不是 merge），
   store 对按 species 去重的 ~1025 条筛选排序。历史坑「先分页再筛选 → 首页被滤空 →
@@ -176,4 +177,6 @@ pnpm lint              # oxlint（目前仅 warning）
 pnpm format:check      # prettier，仅 src/**/*.ts
 ```
 
-环境变量 `VITE_API_BASE_URL`（zukan-server 地址，末尾无斜杠），`.env.development` 默认 `http://localhost:8080`。
+环境变量：`VITE_API_BASE_URL`（zukan-server 地址，末尾无斜杠，服务 `/api/v1` 与主域公开 JSON），
+`.env.development` 默认 `http://localhost:8080`；`VITE_ASSET_BASE_URL`（资产域，服务
+`/data/<release>/**`、`/app/img/**`、`/battle/**`），开发默认 `http://localhost:4000`。

@@ -95,7 +95,7 @@ PKMB 是五张**并行表**，都按 pokemon id 对齐：
 i18n 未就绪时各字段回退占位符（`pokemon-{id}` / `form-{id}` / 数字 id），
 i18n 加载完成后 store 重映射一次。merge 同时写入 `nameReady`（resolver 是否注入）：
 卡片在 `nameReady=false` 时渲染三点跳动的名称加载态，不露出 `pokemon-{id}` 占位。
-`image` 固定 `/static/default.png` —— 卡面图走
+`image` 固定资产域 `/app/img/default.png` —— 卡面图走
 `EncryptedSprite` 独立通道，不是 model 字段。
 
 蛋组额外带一份 id：`eggGroupIds`（PokeAPI egg_group id，1~2 个，与 `eggGroups`
@@ -143,7 +143,7 @@ calc 选择面板、TemplateBuildEditor。
 
 ## 图片 id 与缺失
 
-- 图片请求**永远用 pokemon id**：`/assets/encrypted/pokemon/{b.id}/home.bin`。
+- 图片请求**永远用 pokemon id**：`/data/<release>/pokemon/{b.id}/home.bin`。
 - `pokemon_species.id`（全国编号）**不**用于拼图片路径，只用于查名/分类/世代。
 - 不是每个 pokemon id 都有 `home.bin`。前端按 `home → artwork → front` 回落，
   **整条链都 404** 才走默认占位，属于正常缺口（缺图清单见

@@ -24,7 +24,7 @@
 蛋组栏目只有 15 行（PokeAPI egg_groups id 1..15，元数据在
 `constants/eggGroups.ts`，中文兜底名即该处），不虚拟化。行/详情头部用
 `EggGroupIcon`（40px 浅紫磁贴槽 + 32px 位图），**当前 15 个蛋组共用同一枚
-3D 蛋栏目占位图**（`static/img/egg-group-icons/placeholder.png`，与
+3D 蛋栏目占位图**（`cdn-img/egg-group-icons/placeholder.png`，发布到资产域 `/app/img`，与
 `hub-icons/egg.png` 同源，资料中心入口 `data-egg` 也用它）；后续补各蛋组
 正式彩图时往该目录加 `<slug>.png` 并在组件内 `ICON_PATHS` 加映射即可。
 蛋组 → 宝可梦反查的默认形态去重口径同属性/特性。

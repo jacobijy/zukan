@@ -11,8 +11,9 @@ HOME 官方的**作品版本徽章**：每枚代表一款正作/衍生游戏。�
 
 ## 性质
 
-- **不加密、纯静态**：直接随包发布，**不要**走 ZKDX 解密或 `resourceManager` / `imageCache`
-  （那套只给加密精灵图/道具图标，见 [caching/sprite-cache.md](../caching/sprite-cache.md)）。
+- **不加密、静态图片**：由资产域 `/app/img/software-icons/**` 下发，**不要**走 ZKDX 解密或
+  `resourceManager` / `imageCache`（那套只给加密精灵图/道具图标，见
+  [caching/sprite-cache.md](../caching/sprite-cache.md)）。不再打进安装包。
 - 来源：Pokémon HOME CDN 的 `spriteatlas_softwareicon` 图集，已逐 Sprite 切片。
   取数/切片工具在后端仓 `zukan-server`：`tools/homedata/fetch_ui.py`（`--group software`）。
 - 规格：**22 枚，全部 128×128，RGBA 透明底 PNG**。
@@ -20,13 +21,14 @@ HOME 官方的**作品版本徽章**：每枚代表一款正作/衍生游戏。�
 ## 位置与引用
 
 ```
-src/static/img/software-icons/PokeTitle_S_<编号>_<后缀>.png
+cdn-img/software-icons/PokeTitle_S_<编号>_<后缀>.png
 ```
 
-静态资源用绝对路径引用（与 `/static/default.png` 一致）：
+发布时 rsync 到资产域 `/app/img/software-icons/`，运行时用 `appImage()` 拼绝对 URL：
 
 ```ts
-`/static/img/software-icons/PokeTitle_S_109_SV_S.png`
+appImage('software-icons/PokeTitle_S_109_SV_S.png')
+// → `${VITE_ASSET_BASE_URL}/app/img/software-icons/PokeTitle_S_109_SV_S.png`
 ```
 
 ## 文件 → 游戏 → 世代 映射
@@ -71,7 +73,7 @@ version_id 以服务端 `tmp/csv/versions.csv` 为准，勿凭记忆（容易把
 实际 BD/SP 是 37/38，35/36、50/51 是剑盾 DLC，42/43、52/53 是朱紫 DLC，44–46 是红绿蓝 VC）。
 
 `iconFlavorOptions(该物种有描述的版本)` 过滤出「有图标 ∩ 有描述」的版本并按 version 升序，
-`versionIconPath(versionId)` 拼静态绝对路径。渲染用 `<image mode="aspectFit">`，统一白色圆角槽位
+`versionIconPath(versionId)` 拼资产域绝对路径。渲染用 `<image mode="aspectFit">`，统一白色圆角槽位
 （满版 app 图标与透明底 logo 借此归一），`flex-wrap` 多行、不横向滚动；选中描蓝环。
 版本的本地化**显示名**（图标 `aria-label`）另走 names bundle 的 `versions` 表
 （`i18nStore.versionName(id)`），不硬编码。

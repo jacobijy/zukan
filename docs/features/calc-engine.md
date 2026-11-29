@@ -42,8 +42,8 @@ WASM 侧只认数字 ID（`u8`/`u16`），所有 slug→id 翻译在 JS 侧完�
 | 招式 flag slug → flag id | `src/static/enums/move_flags.json` | 同上 | 同上（pokeapi 定义） |
 | 天气 slug → id | `src/static/enums/weathers.json` | 同上 | 换 JSON（也要同步改 Rust `WEATHER_*` 常量，见下）|
 | 场地 slug → id | `src/static/enums/terrains.json` | 同上 | 同上 |
-| 攻击方技能池 | `/assets/encrypted/fb/pokemon_moves/common.bin`（每宝可梦 4 类学习方式）+ `moves_data/common.bin`（招式 type/power/category） | 选中攻击方后 `loadMovesForPokemon` 懒加载（resourceManager 三层缓存） | 换 CDN 上的 bin，前端下次拉取自动生效 |
-| moveId → flag id 列表 | `/assets/encrypted/fb/moves_data/common.bin` 里的 `move_flag_map` 表 | `resourceManager.getMovesData('common')` 首次调用（懒加载，缓存至内存） | 换 CDN 上的 bin，前端下次拉取自动生效 |
+| 攻击方技能池 | `/data/<release>/fb/pokemon_moves/common.bin`（每宝可梦 4 类学习方式）+ `moves_data/common.bin`（招式 type/power/category） | 选中攻击方后 `loadMovesForPokemon` 懒加载（resourceManager 三层缓存） | 换 CDN 上的 bin，前端下次拉取自动生效 |
+| moveId → flag id 列表 | `/data/<release>/fb/moves_data/common.bin` 里的 `move_flag_map` 表 | `resourceManager.getMovesData('common')` 首次调用（懒加载，缓存至内存） | 换 CDN 上的 bin，前端下次拉取自动生效 |
 | WASM 枚举常量（`TYPE_*`/`WEATHER_*`/`TERRAIN_*`/`ABILITY_*`） | `src/infra/wasm/build.rs` 编译期从 `src/static/enums/*.json` 生成 | Rust 编译期 include | 改 JSON 后 `cargo build` 会通过 `rerun-if-changed` 自动重编 |
 
 ## 招式 flags 专题（`getMoveFlagsById`）
@@ -165,5 +165,5 @@ WASM 侧只认数字 ID（`u8`/`u16`），所有 slug→id 翻译在 JS 侧完�
 | Rust 枚举生成器 | `src/infra/wasm/build.rs` |
 | Rust 枚举生成产物 | `target/*/build/zukan-wasm-*/out/gen_enums.rs`（不入库） |
 | slug→id JSON | `src/static/enums/*.json`（14 张 pokeapi 表 + 手写的 `weathers.json`/`terrains.json`）|
-| 招式主表二进制 | 远端 `/assets/encrypted/fb/moves_data/common.bin` |
+| 招式主表二进制 | 远端 `/data/<release>/fb/moves_data/common.bin` |
 | FlatBuffers schema | `src/infra/wasm/schemas/moves_data_bundle.fbs`、`move_flag_pair.fbs` |

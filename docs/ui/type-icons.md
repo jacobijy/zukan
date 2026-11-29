@@ -16,7 +16,7 @@ HOME 官方的**属性贴纸图标**（彩色属性图形 + 白轮廓）。当�
 ## 文件编号 = 标准 type id（关键）
 
 ```
-src/static/img/type-icons/type_NN{s,m,l}.png
+cdn-img/type-icons/type_NN{s,m,l}.png（发布到 `/app/img`）
 ```
 
 - **`NN` 就是标准属性 id**：与 `Types` 枚举（`src/model/TypesDefine.ts`）/ PokeAPI
@@ -40,5 +40,5 @@ src/static/img/type-icons/type_NN{s,m,l}.png
 组件把贴纸落在白圆盘上（细环 + 圆外轻阴影、`overflow:hidden`），未知 slug 自动回落文字版
 `TypeBadge`；无障碍名取内容语言的属性名。
 
-> 招式**伤害分类**（物理/特殊/变化）是另一组贴纸 `src/static/img/waza_category/`，
+> 招式**伤害分类**（物理/特殊/变化）是另一组贴纸 `cdn-img/waza_category/`，
 > 单一数据源在 `src/constants/moveCategory.ts`（`moveCategoryIconPath`），别和属性图标混。

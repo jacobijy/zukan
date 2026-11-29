@@ -5,9 +5,9 @@
 
 | 种类 | 远端密文 | 内存 Blob URL | 跨刷新密文 |
 |------|----------|---------------|------------|
-| 宝可梦立绘 pokemon | `/assets/encrypted/pokemon/<id>/<variant>.bin` | `spriteCache.ts`（**320** 条，约 20–30 MB） | `spritePersist.ts`（前缀 `sprite:`，预算 60 MB） |
-| 道具图标 item | `/assets/encrypted/items/<id>.bin`（扁平、无 variant） | `itemImage.ts`（200 条） | `itemImage.ts`（前缀 `item-img:`，预算 8 MB） |
-| 对战图标 battle（已接入：道具） | `/assets/encrypted/battle/<season>/icons/<cat>/<key>.bin`（**字符串键**、赛季版本化、无 variant） | `battleImage.ts` | 同实例（前缀 `battle-img:s<season>:`） |
+| 宝可梦立绘 pokemon | `/data/<release>/pokemon/<id>/<variant>.bin` | `spriteCache.ts`（**320** 条，约 20–30 MB） | `spritePersist.ts`（前缀 `sprite:`，预算 60 MB） |
+| 道具图标 item | `/data/<release>/items/<id>.bin`（扁平、无 variant） | `itemImage.ts`（200 条） | `itemImage.ts`（前缀 `item-img:`，预算 8 MB） |
+| 对战图标 battle（已接入：道具） | `/data/<release>/battle/<season>/icons/<cat>/<key>.bin`（**字符串键**、赛季版本化、无 variant） | `battleImage.ts` | 同实例（前缀 `battle-img:s<season>:`） |
 
 > sprite 是 320 而非 200：渐进式加载让一张卡最多占两个 key（低清 preview + 高清），
 > 详见下文「渐进式两段加载」。
@@ -25,14 +25,14 @@
 - `imagePersist.ts` — `createImagePersist(spec, maxBytes, store?, protectedIdMax?)`：密文持久化。
   H5 用 IDB（默认 `store`），小程序 / App 注入 `fsStorage`（见 [./fs-backend-plan.md](./fs-backend-plan.md)）。
   每种类独立索引 / 预算 / 对账状态，**道具图不挤占 sprite 的 60MB 配额**。
-- `imageKind.ts` — `IMAGE_KINDS.pokemon` / `.item`：远端路径函数、MIME 兜底
+- `imageKind.ts` — `IMAGE_KINDS.pokemon` / `.item`：release 相对路径函数（`remoteRelPath`）、MIME 兜底
   （解密后按字节嗅探真实格式，`spec.mime` 只在嗅探失败时用；详见 `imageMime.ts`）、
   `persistRoot`（磁盘 key 前缀）、`indexStorageKey`（uni storage 索引 key）。
 - `spriteCache.ts` / `spritePersist.ts` — pokemon 实例的**薄封装**，保留
   `acquireSprite` / `releaseSprite` / `clearSpriteCache` / `pruneSpriteVersions` 等
   历史名字与签名（用例与调用方无需改动）。
 - `itemImage.ts` — item 实例：`acquireItemIcon(id)` / `releaseItemIcon(id)` /
-  `clearItemIconCache()` / `pruneItemIconVersions(v)`。
+  `clearItemIconCache()` / `pruneItemIconVersions(release)`。
 - `spriteLoader.ts` / `constants/spriteVariants.ts` — **仅 sprite**：低清先行 +
   404 回落链的编排与常量（见下文）。item 不参与，plan 退化为「无 preview、单项 chain」。
 - `spriteAvailability.ts` — **仅 sprite**：按版本记住回落链的落点（见下文「可用性记录」）。
@@ -47,7 +47,7 @@
 合起来的链对两类都一样：`内存 Blob URL → IDB 密文 → 网络`。组件不直接碰缓存：
 视口感知 / 懒加载 / 离屏取消 / 引用配对在 `composables/useEncryptedImage.ts`，
 `EncryptedSprite.vue`（pokemon）与 `archive/ItemIcon.vue`（item）只负责把状态渲染成
-图片 / 骨架 / 兜底（sprite → 回落链走完仍无图才 `/static/default.png`，item → 中性占位盒）。
+图片 / 骨架 / 兜底（sprite → 回落链走完仍无图才回落资产域 `/app/img/default.png`，item → 中性占位盒）。
 
 > 历史教训：缓存曾写在 `EncryptedSprite.vue` 的 `<script setup>` 顶层，编译后落在
 > `setup()` 内部 → 每实例一份空 Map，命中率恒为 0、Blob URL 永不 revoke。跨实例共享的
@@ -59,7 +59,7 @@
 `resources/battleImage.ts` 接线，与前两类有三点差异：
 
 1. **资源键是字符串**：pokemon 用 slug、type 用小写名、item 用英文显示名。引擎的
-   `acquire(id)` 与 `ImageKindSpec.remotePath(id, ...)` 已把键泛化为 `string | number`
+   `acquire(id)` 与 `ImageKindSpec.remoteRelPath(id, ...)` 已把键泛化为 `string | number`
    （id 仅透传 / 拼 key，无算术）；持久化 key、inflight、LRU 都按字符串拼。
 2. **扁平、无 variant、三类合一**：一个 `battle` kind，id 即 `<cat>/<encodeURIComponent(key)>`
    （cat = `pokemon` / `types` / `items`），variant 传空串，不参与 sprite 的 preview / 回落链。
@@ -76,9 +76,8 @@
 ## 三条调度不变量（别改坏）
 
 引擎 key = `<kind>:<id>/<variant>`（item 的 variant 恒为占位串 `icon`），值是 `{ url, refs }`。
-C1-A 后清单（`sprites.json`）hash 就绪时末尾带 `:{hash8}`（如 `pokemon:25/home:a1b2c3d4`）——
-让「内容变了」的图拿到新内存 key，旧 Blob URL 不被误复用；hash 未就绪回落无 hash 段。
-详见 [./sprite-invalidation-c1.md](./sprite-invalidation-c1.md)。
+C1-A 的 hash 段已随清单退役：整包失效由 release 承担（见
+[./sprite-invalidation-c1.md](./sprite-invalidation-c1.md)）。
 
 1. **限流 4 并发**。不限流时几十个请求同时丢给浏览器，浏览器 FIFO 排队，当前视口排在已划过去的行后面。
    （H5 单域 6 连接，留余量给 FB bundle；解密是主线程 WASM。）
@@ -157,23 +156,22 @@ deps 就能覆盖全部分支（`tests/spriteLoader.spec.ts`）。
    - 索引有 / 数据无 → 按 miss 走网络并摘掉幽灵索引项；
    - 数据有 / 索引无 → 开局 `reconcile()` 对账删孤儿。
 4. **内存 `clear*()`（登出）刻意不清磁盘。** 密文没 DEK 解不开，不构成泄露，留着下次登录命中。
-   版本升级清盘走 `prune*Versions`（由 `resourceManager.pruneOtherVersions` 调用，sprite 与 item
-   **各清各的前缀**，与 FB bundle 同一版本号同步失效）。
+   release 变化清盘走 `prune*Versions`（由 `resourceManager.pruneOtherVersions` 调用，sprite 与 item
+   **各清各的前缀**，与 FB bundle 同一 release 同步失效）。
 
 按插入序 FIFO 淘汰（LRU 每次命中要回写索引，多一次 IDB 往返，不值），索引落盘带 500ms 防抖。
 **保护集**：fs 后端下 id ≤ `CACHE_CONFIG.protectedIdMax`（默认 100）的图鉴优先保留，
 非保护项删完仍超预算才回落删保护项（H5 按 0 关）。预算与保护集集中配置见 `cacheConfig.ts`。
-磁盘 key 形如 `<root>v<ver>[:<hash8>]:<id>[/<variant>]`（C1-A 清单 hash 就绪时多 hash 段，
-未就绪回落旧格式，不影响 `pruneVersions` 前缀匹配；保护集解析取**末段**纯数字 id，与 hash 段无关）；
+磁盘 key 形如 `<root><release>:<id>[/<variant>]`（如 `sprite:20261126T0830Z-a1b2c3:25/home`）；
 索引 key sprite 为 `zukan_sprite_index`、item 为 `zukan_item_img_index`。
-图片 URL 在清单 hash 命中时带 `?v=<hash8>`（`imageCache` 拼装，`buildCdnUrl` 的 `sign&t` 照常追加）。
+图片 URL 为 `<ASSET_BASE>/data/<release>/...`，release 变化即换 URL；不再有 `?v=hash` 或签名参数。
 
 ## 图片缺失
 
 不是每个 id 都有对应 `.bin`。404 不算解密失败：引擎抛 `BinaryRequestError(404)`。
 
 - **sprite**：`loadSpriteChain` 按 `home → artwork → front` 逐个试，**整条链都 404**
-  才由 composable 降级为 warn（`无资源`）并置 `failed` → 回退 `/static/default.png`。
+  才由 composable 降级为 warn（`无资源`）并置 `failed` → 回退资产域 `/app/img/default.png`。
   数字 id 里缺 `home` 的 10 个中有 8 个能靠 artwork 救回来。
   preview 的 404 **静默处理**，不打日志、不影响主图。
   `female` / `home-female` 的 404 是「不分性别」而非缺口，先回落无性别版本。
@@ -196,7 +194,7 @@ deps 就能覆盖全部分支（`tests/spriteLoader.spec.ts`）。
 
 **坑：Vue 的 `Boolean` prop 在「属性缺席且没有 default」时会被隐式置为 `false`，不是 `undefined`。**
 于是 `skip: () => props.hasSprite === false` 把「没传」误判成「数据层确认无图」，
-进化链所有节点一个请求都不发、全部渲染成 `/static/default.png`（早期一次竞态里还表现成
+进化链所有节点一个请求都不发、全部渲染成默认占位图 `/app/img/default.png`（早期一次竞态里还表现成
 相邻节点同图的「张冠李戴」）。`PokemonCard` / `SpecimenHero` 因为显式传值而幸免，
 唯独不传该字段的进化链 100% 中招 —— 「几乎每只宝可梦的进化链图都错」。
 
@@ -206,7 +204,7 @@ deps 就能覆盖全部分支（`tests/spriteLoader.spec.ts`）。
 
 ## 可用性记录（spriteAvailability，仅 sprite）
 
-`services/resources/spriteAvailability.ts`：**按资源版本**把「回落链的实际落点」记在本地 KV，
+`services/resources/spriteAvailability.ts`：**按 release** 把「回落链的实际落点」记在本地 KV，
 下次刷新直接从对的 variant 开始，省掉注定 404 的请求。
 
 与数据层 `hasSprite` 的分工（两者不重复，缺一不可）：
@@ -236,8 +234,8 @@ deps 就能覆盖全部分支（`tests/spriteLoader.spec.ts`）。
    才落盘；首发即命中不写。同理 `recordResolvedVariant` 在「记录的 variant 恰好等于主
    variant」时是**清除**记录（连带清掉过期的「整链缺」结论），而不是写一条恒真的废记录。
 
-版本失效跟 FB bundle 同一条链：`boot.ts` → `resourceManager.pruneOtherVersions(keep)`
-→ `pruneSpriteAvailability(keep)`（版本号不符即整表丢弃，**同步落盘**，不走 500ms 防抖，
+版本失效跟 FB bundle 同一条链：`boot.ts` → `resourceManager.pruneOtherVersions(keepRelease)`
+→ `pruneSpriteAvailability(keepRelease)`（release 不符即整表丢弃，**同步落盘**，不走 500ms 防抖，
 避免刷新竞态）。日常写入与索引一样带 500ms 防抖。
 
 ## 测试

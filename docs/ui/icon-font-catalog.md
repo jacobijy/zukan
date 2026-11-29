@@ -42,7 +42,7 @@ H5 渲染内联 SVG，微信小程序渲染字体字符。本文记录：机制�
 
 资料 / 功能 / 我的三个入口页的 **16 个栏目图标**是一组专门设计的 **3D 炫彩插画**
 （深蓝近黑描边 + 高饱和蓝/红/金渐变 + 精灵球母题，2026-10 套），单色字体表达不了，
-全部走位图：`src/static/img/hub-icons/<短名>.png`（144×144 @4 母版），
+全部走位图：`cdn-img/hub-icons/<短名>.png`（144×144 @4 母版，发布到资产域 `/app/img`），
 [`components/shared/HubIcon.vue`](../../src/components/shared/HubIcon.vue) 内
 `RASTER_ICONS: Record<HubIconName, string>` 是唯一映射，组件只有一个
 `<image mode="aspectFit" class="h-9 w-9">`，两端同一渲染、无条件编译分支：
@@ -66,7 +66,7 @@ H5 渲染内联 SVG，微信小程序渲染字体字符。本文记录：机制�
 
 - 源 SVG 入库 `scripts/icons/func/<name>.svg`，`scripts/render-func-icons.mjs`
   （resvg，复用传递依赖，不新增包）一次产出两样：
-  - `src/static/img/func-icons/<name>.png`，**144×144 @4 母版**；渲染时把 viewBox
+  - `cdn-img/func-icons/<name>.png`（发布到资产域 `/app/img`），**144×144 @4 母版**；渲染时把 viewBox
     扩成 `-2 -2 28 28` 留 ~7% 透气，避免源图形顶格。**根标签的 fill 必须保留**
     （主色写在根上，剥根标签会全部变黑）。
   - `src/static/styles/func-tiles.css`：**同色相浅底色桶**（见下），由 main.ts 全局引入。
@@ -261,7 +261,7 @@ tab 图标只在字体里用（`fontName` 字符串引用），SVG 源仅存于
 1. **新增单色图标**：在 `.vue` 里写带 `data-ic="new-name"` 的 24×24 SVG（H5 份）和
    `glyph('new-name')`（微信份）；只在微信/动态场景用的放 `extra/new-name.svg`。
    跑 `pnpm build:icons` 验证。**三个入口页的栏目图标不要新写双份**——加 PNG 到
-   `src/static/img/hub-icons/`、在 `components/shared/HubIcon.vue` 的 `RASTER_ICONS`
+   `cdn-img/hub-icons/`、在 `components/shared/HubIcon.vue` 的 `RASTER_ICONS`
    与 `HubIconName` 联合类型登记，页面只传名字。**实心彩色功能图标同理走 FuncIcon**：
    源 SVG 放 `scripts/icons/func/`，跑 `node scripts/render-func-icons.mjs` 同时出
    PNG 与 func-tiles.css（底色按根 fill 自动归桶，无需手配），再在

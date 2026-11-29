@@ -44,12 +44,12 @@
 
 名字都带 version，但**是两套独立机制，不要混**：
 
-| | 格式版本 `FORMAT_VERSION` | 密钥/缓存版本 `ZUKAN_DEK_VERSION` |
-|---|---|---|
-| 值 | 恒 `1`（改动即 ZKDX 格式不兼容变更） | 由 `.env` 配置，可 bump（当前 `2`） |
-| 位置 | **写进文件头第 5 字节** | **不进文件头**；经 `GET /zukan/key` 下发给客户端 |
-| 作用 | 前端 WASM 硬校验，`!= 1` 抛 `ZKDX: unsupported version: N` 拒绝解密 | 派生客户端缓存 key 前缀 `fb:v{N}:` / `sprite:v{N}:` / `item-img:v{N}:` |
-| 何时改 | 只有 ZKDX 二进制格式本身变了（需同步重编 WASM） | DEK 轮换**或数据内容变更**，让客户端弃用旧缓存 |
+| | 格式版本 `FORMAT_VERSION` | 密钥版本 `ZUKAN_DEK_VERSION` | 数据版本 `release` |
+|---|---|---|---|
+| 值 | 恒 `1`（改动即 ZKDX 格式不兼容变更） | 由 `.env` 配置，可 bump（当前 `2`） | 构建时生成，如 `20261126T0830Z-a1b2c3` |
+| 位置 | **写进文件头第 5 字节** | **不进文件头**；经 `GET /zukan/key` 下发给客户端（`dek_version`） | `<ASSET_BASE>/data/current.json` 的 `release` 字段 |
+| 作用 | 前端 WASM 硬校验，`!= 1` 抛 `ZKDX: unsupported version: N` 拒绝解密 | **只用于解密校验**：密文版本字节与密钥版本必须对上 | 远端路径前缀 `/data/<release>/**` 与客户端缓存 key 前缀 `fb:<release>` / `sprite:<release>` / `item-img:<release>` |
+| 何时改 | 只有 ZKDX 二进制格式本身变了（需同步重编 WASM） | DEK 轮换（旧密文全部解不开，属显式全量重下） | 每次数据发布；只改数据、不轮换密钥时也能让客户端换缓存 |
 
 **历史事故**：两个加密 CLI 曾把 `ZUKAN_DEK_VERSION` 当格式版本写进头。`.env` 是 1 时两者
 恰好相同、看不出问题；bump 成 2 后重新加密，头里成了 `version=2` → 前端 WASM 全线报
@@ -59,11 +59,12 @@
 
 **数据热更新的正确做法**（不涉及格式版本、不用重编 WASM）：
 1. 重新生成明文 + `make encrypt-fb` / `make encrypt`（头里仍是 `version=1`）；
-2. 部署环境 `ZUKAN_DEK_VERSION` +1，让客户端缓存前缀变化、`boot.ts` 调
-   `pruneOtherVersions` 清旧字节重下。
+2. 发布新的 `data-release`（`/data/<release>/**` + `data/current.json` 指向它）；
+   客户端下次启动拉到新 release 后，`boot.ts` 调 `pruneOtherVersions` 清旧前缀字节重下。
 
-> 内容没变就不要 bump——bump 会让所有客户端弃用全部缓存重新下载。
-> 本地 dev 无需 bump：两层缓存都不跨刷新（见 [../caching/resource-cache.md](../caching/resource-cache.md)）。
+> 更新数据用 **release**，不要为了换数据去轮换 `ZUKAN_DEK_VERSION`：两者解耦，
+> DEK 轮换会让所有旧密文在客户端解不开。
+> 本地 dev 无需手动清：两层缓存都不跨刷新（见 [../caching/resource-cache.md](../caching/resource-cache.md)）。
 
 ## 2. 后端构建管线（zukan-server）
 
@@ -84,46 +85,46 @@ Makefile 从 `.env` 取；`ZUKAN_DEK_VERSION` 只打印提示，**不写进文�
 
 ### 2.1 运行时分发（只读，不解密）
 
-`crates/server/src/features/assets/routes.rs` 挂在**根路径**（不带 `/api/v1`，方便 CDN 回源）：
+统一资产域 `https://assets.<domain>/` 承载公开资源（不带 `/api/v1`，方便 CDN 回源）：
 
-| 路由 | 目录 | 鉴权 | 缓存头 |
+| 路由 | 内容 | 鉴权 | 缓存头 |
 |------|------|------|--------|
-| `GET /assets/encrypted/**` | `assets/encrypted-assets/` | ❌ 公开 | `public, max-age=31536000, immutable` |
-| `GET /assets/protected/**` | `assets/protected/` | ✅ 需鉴权 | — |
-| `GET /assets/**`（兜底） | `assets/public/` | ❌ 公开 | — |
+| `GET /data/current.json` | release 指针（`{ release, generated_at, dek_version }`） | ❌ 公开 | `max-age=60` |
+| `GET /data/<release>/**` | 加密产物快照（fb / pokemon / items / badges / types / battle 图标） | ❌ 公开 | `public, max-age=31536000, immutable` |
+| `GET /app/img/**` | 前端图片（属性 / 道具分类 / 作品 / 栏目 / 功能 / 蛋组图标、默认占位图） | ❌ 公开 | `max-age=3600` |
+| `GET /battle/**` | 对战明文 JSON | ❌ 公开 | `max-age=300` |
 
-三段路由**顺序敏感**：`encrypted` 在 `protected` 前，裸 `ServeDir` 兜底必须最后。
-
-旧的鉴权数据通道 `GET /api/v1/zukan/{era}/{id}` 仍在，但前端当前全部走 `/assets/encrypted/fb/**`。
+旧的鉴权数据通道 `GET /api/v1/zukan/{era}/{id}` 仍在，但前端当前全部走 `/data/<release>/fb/**`。
 
 ### 2.2 密钥下发
 
-`GET /api/v1/zukan/key`（需鉴权）→ `{ "dek": "<64 hex>", "version": 1, "algorithm": "AES-256-GCM" }`。
+`GET /api/v1/zukan/key`（需鉴权）→ `{ "dek": "<64 hex>", "dek_version": N, "algorithm": "AES-256-GCM" }`。
 
-`DekResponse` 预留可选 `cdn`（`{ sign, t, base_url, expires_in }`）给 CDN 签名。
-**当前后端不下发 `cdn`**，缺席时 `buildCdnUrl()` 回退相对路径（同源）。将来接 CDN 由后端在该响应加
-`cdn` 对象即可，前端下载逻辑无需改。
+`version` / `dek_version` 只用于解密校验，**不参与**资源路径或缓存 key。
+**不存在逐请求签名**：`CdnToken` / `buildCdnUrl` 已随资产域接入退役，后端不再下发 `cdn` 对象。
+缓存失效由 `/data/current.json` 的 `release` 承担。
 
 ## 3. 前端下载与解密基础设施
 
 ```
 src/services/
 ├── http/binaryRequest.ts   fetchBinary()：uni.request arraybuffer，网络错/5xx 重试 1 次，4xx 不重试
-├── resources/cdn.ts        buildCdnUrl()：相对路径 → CDN 签名（无 token 回退相对路径）
+├── resources/assetRelease.ts  loadAssetRelease() + remoteDataUrl / battleUrl / appImage
 ├── infra/wasm/             initWasm() + decryptZukan() + decode*Bundle()
 └── session/key.ts          getKey()：DEK 唯一入口（见 auth-session.md）
 ```
 
 `fetchBinary`：跨平台 `uni.request({ responseType: 'arraybuffer' })`，**不加 `/api/v1` 前缀**；
-相对路径用 `VITE_API_BASE_URL` 拼 origin；`signal.aborted` 不重试；抛 `BinaryRequestError`
-带 `statusCode?` 与 `aborted`。404 = 资源不存在，403 = CDN 签名过期（上层清 key 重签重下一次）。
+相对路径用 `VITE_ASSET_BASE_URL` 拼资产域；`signal.aborted` 不重试；抛 `BinaryRequestError`
+带 `statusCode?` 与 `aborted`。404 = 资源不存在。`remoteDataUrl()` 在 release 未就绪时返回
+null / 抛 `AssetReleaseUnavailableError`，调用方不得回退旧路径。
 
 WASM：`initWasm()` 幂等；`decryptZukan(encrypted, dekHex)` 校验 magic → version==1 → nonce →
 AES-256-GCM 解密验 tag。数据 bundle 解密后按 fid 交 `decode*Bundle()`；图片直接 `new Blob([bytes], {type:'image/png'})`。
 
 ## 4. 资源清单
 
-### 4.1 数据 bundle（`/assets/encrypted/fb/`）
+### 4.1 数据 bundle（`/data/<release>/fb/`）
 
 | 远端路径 | fid | 解码器 | 内容 |
 |----------|-----|--------|------|
@@ -149,9 +150,9 @@ AES-256-GCM 解密验 tag。数据 bundle 解密后按 fid 交 `decode*Bundle()`
 > **`gen-N.bin` 是「全物种在第 N 世代的数值快照」**（约 1351 形态 / 1025 默认形态，id 从 1 起），
 > 不是「第 N 世代新增」。默认世代 9。建模与 join 见 [../data/bundle-decode.md](../data/bundle-decode.md)。
 
-### 4.2 精灵图片（`/assets/encrypted/pokemon/`）
+### 4.2 精灵图片（`/data/<release>/pokemon/`）
 
-路径 `/assets/encrypted/pokemon/{pokemonId}/{variant}.bin`，解密后 PNG。`EncryptedSprite` 默认 `home`。
+路径 `/data/<release>/pokemon/{pokemonId}/{variant}.bin`，解密后 PNG。`EncryptedSprite` 默认 `home`。
 
 | variant | 含义 |
 |---------|------|
@@ -202,7 +203,7 @@ AES-256-GCM 解密验 tag。数据 bundle 解密后按 fid 交 `decode*Bundle()`
 ### 4.3 已知图片缺口与回落链
 
 部分形态官方无 HOME 立绘。前端**不再直接落占位图**，而是按
-`home → artwork → front → /static/default.png` 逐个尝试（只有 404 才继续下一个；
+`home → artwork → front → /app/img/default.png` 逐个尝试（只有 404 才继续下一个；
 解密失败等真故障立即抛出，不伪装成数据缺口）。
 数字 id 口径（前端只请求这些，见 4.5）缺 `home` 的共 **10 个**，8 个能回落：
 
@@ -284,16 +285,16 @@ du -sch */versions 2>/dev/null | tail -1
 要不要清由部署侧决定（留着不影响正确性，只占磁盘与镜像体积）；
 若将来接 CDN，这部分不值得回源预热。
 
-### 4.5 道具 / 徽章 / 属性图标（`/assets/encrypted/{items,badges,types}/`）
+### 4.5 道具 / 徽章 / 属性图标（`/data/<release>/{items,badges,types}/`）
 
 除精灵立绘外，`make encrypt` 同样加密三类静态图标，解密后都是 PNG、用法与精灵图一致
 （拿密文 → WASM 解密 → Blob URL 喂 `<image>`）：
 
 | 资源 | 远端路径 | 文件名 id | 数量 | id 含义 |
 |------|----------|-----------|------|---------|
-| 道具 | `/assets/encrypted/items/{itemId}.bin` | **PokeAPI item id** | 1093 | `items.csv` 的 `id`（数字），**不是**道具英文名 |
-| 徽章 | `/assets/encrypted/badges/{n}.bin` | 道馆徽章序号 | 77 | poke-sprites 源文件名（1 起） |
-| 属性 | `/assets/encrypted/types/{typeId}.bin` | **PokeAPI type id** | 19 | `types` 表 id（1–19，朱紫图标） |
+| 道具 | `/data/<release>/items/{itemId}.bin` | **PokeAPI item id** | 1093 | `items.csv` 的 `id`（数字），**不是**道具英文名 |
+| 徽章 | `/data/<release>/badges/{n}.bin` | 道馆徽章序号 | 77 | poke-sprites 源文件名（1 起） |
+| 属性 | `/data/<release>/types/{typeId}.bin` | **PokeAPI type id** | 19 | `types` 表 id（1–19，朱紫图标） |
 
 **道具 id 映射（重点）**：上游 poke-sprites 用英文 slug 命名（`master-ball.png`、
 `choice-scarf.png`…），后端 `tools/sync-sprites.py` 在 sync 阶段读 **`items.csv`**
@@ -321,7 +322,7 @@ du -sch */versions 2>/dev/null | tail -1
 > （旧表 `1=pretty-wing`，实际 `pretty-wing` 是 612、`1` 是 `master-ball`）。现已改为 `items.csv`
 > 真实 id。若本地缓存里有旧编号道具图，属错误命名，清缓存即可。
 
-### 4.6 对战图标（`/assets/encrypted/battle/<season>/icons/`）
+### 4.6 对战图标（`/data/<release>/battle/<season>/icons/`）
 
 对战使用率页的 Champions 图标走 **ZKDX 加密 + 按赛季版本化**，与上文图鉴图标共用同一
 DEK / ZKDX / WASM，但**文件名键是字符串**（slug / 显示名），不是数字 id。构建由
@@ -332,10 +333,10 @@ DEK / ZKDX / WASM，但**文件名键是字符串**（slug / 显示名），不�
 | 精灵 | `…/battle/<season>/icons/pokemon/<slug>.bin` | Showdown slug（基础 + 87 战斗形态） | 350 | 128 |
 | 属性 | `…/icons/types/<type>.bin` | 属性英文名**小写** | 18 | 64 |
 | 道具 | `…/icons/items/<name>.bin` | 道具**英文显示名**（= rows `item.name`，含空格，`encodeURIComponent`） | 159 | 40 |
-| 形态清单 | **明文** `/assets/battle/icons/forms.json` | baseSlug → `[{slug, en}]` | 80 基础 | — |
+| 形态清单 | **明文** `/battle/icons/forms.json` | baseSlug → `[{slug, en}]` | 80 基础 | — |
 
 - **版本化 + immutable**：`<season>` 取对战 `meta.json` 的 `season`（如 `M6`）；图标只在赛季
-  更新 / 新增精灵时变，故走 `/assets/encrypted` 的 `immutable`，换赛季即换路径、天然失效。
+  更新 / 新增精灵时变，故走 `/data/<release>` 的 `immutable`；换赛季或发布新 release 即换路径、天然失效。
   **不**用每日变化的 `dataVersion`（否则缓存天天作废）。
 - **公开可见**：密文无鉴权可拉（加密即保护），DEK 同样由公开接口 `/zukan/key` 下发；匿名即可
   拿到 DEK 正常出图（数据 JSON / forms.json 亦明文公开）。
@@ -487,7 +488,7 @@ memory LRU 里塞条目，可能挤掉 app 正在用的 bundle —— 浏览一�
 | 改 form / 名称映射 | sync-i18n.py 重映射；重打包 PKNM 重加密；清缓存 |
 | 改缓存调度 / 引用计数 | 跑 `pnpm test`（spriteCache/spritePersist）；别破坏 caching 文档里的不变量 |
 | 补齐某个 id 的立绘资源 | 无需前端改动：本地可用性记录只在按记录直取仍 404 时才生效并自动丢弃；版本号 bump 后整表失效 |
-| 接 CDN 签名 | 后端 `/zukan/key` 响应加 `cdn` 对象；前端 `buildCdnUrl` 已就绪 |
+| 资产域发布 | 新 release 写入 `/data/<release>/**` 并更新 `data/current.json`；前端自动切换 |
 | 新增 / 更新**对战图标**（赛季） | ① 需要时先跑 `tmp/champions` 图标提取链路 ② `python3 tools/battledata/icons.py`（归集 + 生成 `forms.json` + 清明文 PNG）③ `make encrypt-battle` → `encrypted-assets/battle/<season>/` ④ 前端加密图片引擎 key 泛化为字符串、按 `meta.season` 拼版本化 URL ⑤ 本文 4.6；数据契约见 [../data/battle-usage.md](../data/battle-usage.md) |
 
 每次改完必跑：`pnpm type-check`、`pnpm test`、`pnpm dev:h5` 移动端 UA curl 改动页确认 200；

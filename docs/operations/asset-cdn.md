@@ -1,6 +1,10 @@
 # 资产 CDN 接入：前端改造清单
 
-> 状态：**后端方案已定，前端尚未实现**。后端契约见 zukan-server `openspec/changes/unified-asset-cdn/`
+> 状态：**前端已实现（2026-11）**。本文保留为目标契约 + 改造清单，实际实现位置：
+> `src/services/resources/assetRelease.ts`（release 引导与 URL 入口）、
+> `src/services/resources/dataVersion.ts`（release 持久化）、`services/http/*`（资产 base）、
+> `vite.config.ts`（dev 中间件与代理）、`cdn-img/`（图片源目录）。
+> 后端契约见 zukan-server `openspec/changes/unified-asset-cdn/`
 > （proposal / design / specs）。
 >
 > 本文是前端侧要落地的完整清单，按本文即可实现，不需要阅读后端代码。
@@ -24,7 +28,7 @@ https://assets.<domain>/                     ← 资产域（生产）
 | 资源 | 新地址 | 旧地址 | 缓存 |
 |---|---|---|---|
 | FB bundle / 精灵图 / 道具徽章 / 属性图标 / 对战加密图标 | `/data/<release>/fb/...`、`/data/<release>/pokemon/...` 等 | `/assets/encrypted/...` | immutable 1 年 |
-| 精灵 hash 清单 `sprites.json` | `/data/<release>/sprites.json` | `/assets/encrypted/sprites.json`（no-cache） | immutable |
+| 精灵 hash 清单 `sprites.json` | **已退役**（不再请求；release 承担整包失效） | `/assets/encrypted/sprites.json`（no-cache） | — |
 | 前端图片 | `/app/img/**` | 包内 `/static/img/**` | 1 小时 |
 | 对战明文 JSON | `/battle/**` | `/assets/battle/**` | 5 分钟 |
 
@@ -177,14 +181,21 @@ appImage('type-icons/type_10m.png') → `${ASSET_BASE}/app/img/type-icons/type_1
 
 ## 3. 验收清单
 
-- [ ] 全仓 `grep -rn "/static/img" src` 无残留（除文档/注释）；`grep -rn "/assets/encrypted" src` 无残留。
+已完成的代码级验收（2026-11）：
+
+- [x] `grep -rn "/static/img" src` 无代码残留；`grep -rn "/assets/encrypted" src` 无代码命中。
+- [x] `pnpm type-check` 0 error；`pnpm test` 全绿；`pnpm lint` 仅 warning。
+- [x] 图片移出安装包：源目录 `cdn-img/**`，运行时 `appImage()` 拼资产域绝对 URL。
+- [x] release 缺失时拒绝构造远端 URL（`AssetReleaseUnavailableError`），不回退旧路径。
+
+仍需在真机 / 线上环境确认：
+
 - [ ] 在线首启：拉到 `current.json` → 按 release 下载并成功解密一个 bundle 与一张精灵图。
 - [ ] 离线复访：无网时使用已持久化的 release 与本地缓存正常展示。
 - [ ] 数据发布后：新 release 使 URL 变化、旧版本本地字节被清理，页面显示新数据。
-- [ ] 只换一张 `/app/img` 下的图片且不重发前端包：1 小时内客户端可见（缓存过期后 304 → 200）。
+- [ ] 只换一张 `/app/img` 下的图片且不重发前端包：1 小时内客户端可见。
 - [ ] 小程序主包体积下降约 1.5 MB，且只登记一个资产域。
 - [ ] H5 跨域：`.bin` 下载与 WASM 解密正常，无 CORS 报错。
-- [ ] `pnpm type-check` / `pnpm test` / `pnpm lint` 全绿。
 
 ---
 

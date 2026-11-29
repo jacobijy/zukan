@@ -26,7 +26,7 @@
   内部 rom 序号（**不是** PokeTitle 图集的 101–111 编号体系），实测归纳映射：
   `34`=GO、`44/45`=剑/盾、`47`=阿尔宙斯、`48/49`=晶灿钻石/明亮珍珠、
   `50/51`=朱/紫、`52`=传说 Z-A、`53`=Champions；未登记编号忽略。
-  图标复用 `static/img/software-icons/`（**不走加密**，同 software-icons 口径）。
+  图标复用资产域 `/app/img/software-icons/`（**不走加密**，同 software-icons 口径）。
 - **服务编排** `services/notices/notices.ts`：`loadNotices()` 会话级 Promise 缓存
   （与 popularity.ts 同模式），`limit=200` 拉快照全量，**按 endAt 过滤过期条目**
   （注意 startAt/endAt 是 Unix **秒**，与 Date.now() 毫秒比较要 /1000）；
@@ -46,7 +46,7 @@
 才下载远端完整布局（见 `src/services/entryLayout.ts`）。因此两页入口的增删 / 挪分区 /
 调顺序只改这份 JSON 即可，已发布项目更新服务器资源即可生效，无需重新构建前端。
 公告条目文案同用 `data.notice`/`data.noticeDesc`，图标统一 `data-notice` =
-`static/img/hub-icons/notice.png`（3D 炫彩套，源图 `tmp/notice.png` 1254px 缩到
+`cdn-img/hub-icons/notice.png`（3D 炫彩套，源图 `tmp/notice.png` 1254px 缩到；发布到 `/app/img`）
 144px 母版）。
 
 ## 降级语义

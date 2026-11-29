@@ -27,9 +27,9 @@
 
 远端路径：
 ```
-/assets/encrypted/fb/i18n/<lang>/names.bin
-/assets/encrypted/fb/i18n/<lang>/flavor/<family>-s<NN>.bin   # 描述分片
-/assets/encrypted/fb/i18n/<lang>/flavor/effects.bin          # 机制效果（部分语言）
+/data/<release>/fb/i18n/<lang>/names.bin
+/data/<release>/fb/i18n/<lang>/flavor/<family>-s<NN>.bin   # 描述分片
+/data/<release>/fb/i18n/<lang>/flavor/effects.bin          # 机制效果（部分语言）
 ```
 
 - `<lang>`：bundle 目录名（`zh-hans` 等）
@@ -133,7 +133,7 @@ short_effect 显示**（见上「效果文件」）。
 ```ts
 const SLICE = 128;                                  // 与后端契约一致
 const slice = Math.floor((id - 1) / SLICE);         // 0-based
-const path  = `/assets/encrypted/fb/i18n/${lang}/flavor/${family}-s${String(slice).padStart(2, '0')}.bin`;
+const path  = `/data/<release>/fb/i18n/${lang}/flavor/${family}-s${String(slice).padStart(2, '0')}.bin`;
 ```
 
 例：species 152 → `species-s01.bin`；move 827 → `moves-s06.bin`；item 2228 → `items-s17.bin`。
@@ -149,8 +149,8 @@ const path  = `/assets/encrypted/fb/i18n/${lang}/flavor/${family}-s${String(slic
 1. **`src/services/resources/resourceManager.ts`**
    - 新增 `FLAVOR_SLICE_SIZE = 128`、`type FlavorFamily = 'species'|'moves'|'abilities'|'items'`
    - `specI18nFlavorSlice(lang, family, slice)`：
-     `cacheKey: fb:v{N}:i18n:flavor:{lang}:{family}:s{NN}`；
-     `remotePath: /assets/encrypted/fb/i18n/{lang}/flavor/{family}-s{NN}.bin`
+     `cacheKey: fb:<release>:i18n:flavor:{lang}:{family}:s{NN}`；
+     `relPath: fb/i18n/{lang}/flavor/{family}-s{NN}.bin`
    - `getI18nFlavorSlice(lang, family, slice)` → 复用 `decodeI18nFlavorBundle`（解码器零改动）
    - `getI18nFlavorEffects(lang)` → `effects.bin`（同 decoder）
    - 旧 `getI18nFlavor(lang)`（整包）**停产**；devtools 若要浏览全量，按族从 `s00`
@@ -177,9 +177,9 @@ const path  = `/assets/encrypted/fb/i18n/${lang}/flavor/${family}-s${String(slic
 ### 缓存 key
 
 ```
-fb:v{N}:i18n:names:<lang>
-fb:v{N}:i18n:flavor:<lang>:<family>:s<NN>
-fb:v{N}:i18n:flavor:<lang>:effects
+fb:<release>:i18n:names:<lang>
+fb:<release>:i18n:flavor:<lang>:<family>:s<NN>
+fb:<release>:i18n:flavor:<lang>:effects
 ```
 
 版本号升级由 `pruneOtherVersions` 统一清理。分片化后「每语言 2 条」变「每族每档 1 条」

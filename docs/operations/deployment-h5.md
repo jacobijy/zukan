@@ -12,20 +12,24 @@
 ## 1. 部署形态
 
 ```
-                         ┌──────────────── 服务器 ────────────────┐
-  客户端 ──HTTPS──▶ Nginx ──┬─▶ H5 静态（/srv/zukan/www）          │
-  （浏览器 H5）              ├─▶ 127.0.0.1:8080  zukan-server 容器 │
-                            │        （/api、/assets/encrypted…）   │
-                            └───────────────────────────────────────┘
+                         ┌──────────── 主域 zukan.example.com ────────────┐
+  客户端 ──HTTPS──▶ Nginx ──┬─▶ H5 静态（/srv/zukan/www）                │
+  （浏览器 H5）              ├─▶ 127.0.0.1:8080  zukan-server（/api）     │
+                            └─────────────────────────────────────────────┘
+                    ┌──────────── 资产域 assets.zukan.example.com ───────┐
+          ──HTTPS──▶│ /data/**（加密产物） /app/img/** /battle/**        │
+                    └────────────────────────────────────────────────────┘
 ```
 
 | 组件 | 来源 | 说明 |
 |---|---|---|
 | H5 静态产物 | **构建机** `pnpm build:h5` → rsync | 前端页面，nginx 直接读盘返回（SPA） |
-| API / 加密资源 | zukan-server 容器（127.0.0.1:8080） | `/api/**` 反代；`/assets/encrypted/**` 可由 nginx 直出（见 §5） |
+| API | zukan-server 容器（127.0.0.1:8080） | 主域 `/api/**` 反代 |
+| 资产域 | 同一个 zukan-server / 独立 nginx 或对象存储 | `/data/**`、`/app/img/**`、`/battle/**`，见 §5 |
 
-- **同域单 nginx**：根路径服务前端静态，`/api`、`/assets/encrypted` 等反代 / 直出后端。
-  这样前端**构建时不设 `VITE_API_BASE_URL`**，请求走同源相对路径即可。
+- **主域**服务前端静态与 `/api`；**资产域**统一承载加密产物、前端图片、对战明文。
+  构建时 `VITE_ASSET_BASE_URL=https://assets.EXAMPLE.COM`；`VITE_API_BASE_URL`
+  在主域同源时可省略（请求走同源相对路径）。
 - 服务器**不装前端源码、不运行构建**：产物全在构建机生成，与后端「构建机出包」模式一致。
 
 > 与其他端的发布区分：**App / 各小程序不走这套流程**（各自 `pnpm build:mp-*` /
@@ -70,12 +74,13 @@ pnpm build:h5                        # = uni build
 #   index.html                        # 引用绝对路径 /assets/*、/static/*
 #   assets/*.js|css|…                 # 文件名带 contenthash，每次构建都会变
 #   static/*                          # src/static 原样拷贝（favicon、styles、wasm…）
+#                                     # 注意：前端图片不在产物里（源目录 cdn-img/，发布到资产域）
 ```
 
-**生产同源（本手册部署形态）不要设置 `VITE_API_BASE_URL`**。前端请求层
-（`src/services/http/request.ts` 等）对 `VITE_API_BASE_URL` 取 `?? ''`，缺省即同源
-相对请求，正好打到同一域名下 nginx 分路由的 `/api/**`。只有前端与 API 真正跨域
-（独立子域 / CDN）才需要设，那超出了本手册范围。
+**构建时必须设置 `VITE_ASSET_BASE_URL`**（生产为资产域，含协议、末尾无斜杠）；
+否则资源 URL 会拼成同源相对路径，主域不提供 `/data`、`/app/img`、`/battle` 就全部 404。
+`VITE_API_BASE_URL` 在主域同源时可省略：请求层取 `?? ''`，缺省即同源相对请求，
+正好打到同一域名下 nginx 分路由的 `/api/**`。
 
 ---
 
@@ -116,7 +121,7 @@ server {
     }
 
     # 前端 hash 化资源：长缓存。注意正则命中后不再尝试其它匹配，
-    # /assets/encrypted、/assets/battle 会先被下方更长的前缀 location 截走。
+    # /assets/config 会先被下方更长的前缀 location 截走。
     location ~* \.(?:js|css|png|jpe?g|gif|webp|svg|ttf|woff2|wasm)$ {
         add_header Cache-Control "public, max-age=31536000, immutable";
         try_files $uri =404;
@@ -129,19 +134,8 @@ server {
     }
 
     # ── 与 zukan-server 后端衔接 ────────────────────────────────
-    # 加密资源直出：绕过 Rust 进程。同域前端取回属同源请求，无需 CORS 头；
-    # 若将来有跨源消费方（CDN / 小程序），按后端手册 §4 补
-    # add_header Access-Control-Allow-Origin "...";
-    location /assets/encrypted/ {
-        alias /srv/zukan/assets/encrypted-assets/;
-        add_header Cache-Control "public, max-age=31536000, immutable";
-        access_log off;
-    }
-
-    # 对战使用率（明文、5 分钟缓存）：反代，应用已下发 max-age=300
-    location /assets/battle/ {
-        proxy_pass http://127.0.0.1:8080;
-    }
+    # 加密产物 / 前端图片 / 对战明文都在 assets.EXAMPLE.COM（见下方 §5.1）；
+    # 主域只保留 /api 与主域公开 JSON（入口布局）。
 
     # 功能 / 资料页入口卡片布局（明文 JSON）：不反代会落到下方 SPA fallback，
     # 客户端拿到 index.html 解析失败，只能一直用内置布局。
@@ -164,14 +158,59 @@ server {
 }
 ```
 
+### 5.1 资产域 vhost
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name assets.zukan.example.com;
+
+    # 跨域：H5 的 .bin 走 XHR（uni.request），需要 CORS；<image> 不需要但无害。
+    # 小程序后台的合法域名也只登记这一个资产域（request + downloadFile）。
+    add_header Access-Control-Allow-Origin "*" always;
+
+    # 版本指针：短缓存，让新 release 尽快生效
+    location = /data/current.json {
+        alias /srv/zukan/data-release/current.json;
+        add_header Cache-Control "max-age=60" always;
+        add_header Access-Control-Allow-Origin "*" always;
+    }
+
+    # 加密产物快照（release 由后端构建产出）
+    location /data/ {
+        alias /srv/zukan/data-release/;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+        add_header Access-Control-Allow-Origin "*" always;
+        access_log off;
+    }
+
+    # 前端图片（源目录 cdn-img/，发布脚本 rsync 到这里）
+    location /app/img/ {
+        alias /srv/zukan/app-img/;
+        add_header Cache-Control "max-age=3600" always;
+        access_log off;
+    }
+
+    # 对战明文 JSON：反代（应用下发 max-age=300）
+    location /battle/ {
+        proxy_pass http://127.0.0.1:8080;
+        add_header Access-Control-Allow-Origin "*" always;
+    }
+}
+```
+
+- 图片（`/app/img/**`）与加密产物（`/data/**`）都可以交给 CDN / 对象存储，缓存头按上表。
+- **资产域与主域不同源**：`.bin` 下载、WASM、字体都要求 CORS；`<image>` 不需要。
+- 资产域只提供静态内容与 `/data/current.json`，不承载 `/api`。
+- 若资产与主域同域部署（不推荐，但可行），把上面的 location 合进主 server，
+  并把 `VITE_ASSET_BASE_URL` 留空（相对路径）。
+
 要点：
 
-- **nginx 前缀 vs 正则匹配顺序**：`location /assets/encrypted/`（前缀）匹配范围最长，
-  会优先生效；正则 `~* \.(js|css|…)$` 只管其余（前端静态）。所以加密资源不会撞上前端的
-  immutable 规则、后端原文分发。
-- `/assets/battle/` 走反代（明文数据要经应用补头）；前端**不走**明文精灵图，`public/` 里
-  的图片不必传给前端静态目录。
-- `/assets/config/` 承载入口卡片布局，文件放在后端 `assets/public/config/`：
+- **nginx 前缀 vs 正则匹配顺序**：前缀 location 匹配范围最长、优先生效；
+  正则 `~* \.(js|css|…)$` 只管其余前端静态资源。
+- `/assets/config/` 承载入口卡片布局（属于**主域公开 JSON**，不随 release 迁移），
+  文件放在后端 `assets/public/config/`：
   - `entry-layout.json`：完整布局（`version` + `features` / `data` 两组分区；每区
     `{ key, labelKey, rows }`，`rows` 是前端注册表条目 key，未知 key 会被忽略）。
     **两页分区数组都必须存在**，否则整份配置不生效、客户端继续用本地布局。
@@ -183,9 +222,9 @@ server {
 - `proxy_pass http://127.0.0.1:8080`（不带尾路径）保持原始 `/api/...` 路径不变。
 - 改完 `nginx -t && systemctl reload nginx`（或所在发行版等价命令）。
 
-> 换 `ZUKAN_DEK_VERSION`（后端 `docs/deployment.md` §8）会让前端缓存 key 前缀
-> `fb:v{N}` 变化、客户端全量重拉，属**数据侧**更新手段，见
-> [caching/overview.md](../caching/overview.md)；前端本体的发布不涉及它。
+> 更新数据：发布新 `data-release` 并更新 `data/current.json`，客户端换 release 后
+> 自动清旧前缀缓存，见 [caching/overview.md](../caching/overview.md)。**不要**用
+> `ZUKAN_DEK_VERSION` 代替 release（DEK 轮换会让旧密文全部解不开）；前端本体的发布不涉及它。
 
 ---
 
@@ -210,11 +249,16 @@ curl -sS -o /dev/null -D - -H "User-Agent: $UA"  $BASE/assets/index-*.js | grep 
 # 4) 后端探针（/health 已显式反代，不会被 SPA fallback 吞掉）
 curl -fsS $BASE/health                          # → ok（见后端手册 §5）
 
-# 5) 加密资源可取且是 ZKDX（直出生效）
-curl -fsS $BASE/assets/encrypted/fb/gen-1.bin | head -c 4      # → ZKDX
+# 5) release 指针 + 加密资源可取且是 ZKDX（资产域）
+curl -fsS https://assets.zukan.example.com/data/current.json   # → {"release":"…",...}
+REL=$(curl -fsS https://assets.zukan.example.com/data/current.json | jq -r .release)
+curl -fsS https://assets.zukan.example.com/data/$REL/fb/gen-1.bin | head -c 4   # → ZKDX
 
-# 6) DEK 下发（公开接口）——页面能渲染的前提
-curl -fsS $BASE/api/v1/zukan/key                               # → {"dek":"<64 hex>","version":N,"algorithm":"AES-256-GCM"}
+# 6) 前端图片（资产域直出）
+curl -fsS -o /dev/null -w '%{http_code}\n' https://assets.zukan.example.com/app/img/type-icons/type_10m.png  # 200
+
+# 7) DEK 下发（公开接口）——页面能渲染的前提
+curl -fsS $BASE/api/v1/zukan/key                               # → {"dek":"<64 hex>","dek_version":N,"algorithm":"AES-256-GCM"}
 ```
 
 浏览器再确认一遍：页面能渲染出图鉴、精灵图能解密显示、登录 / 收藏可用。
@@ -229,15 +273,16 @@ curl -fsS $BASE/api/v1/zukan/key                               # → {"dek":"<64
 |---|---|---|
 | 只改前端代码 / 文案（H5） | 构建机 `pnpm build:h5` → rsync §4 →（必要时）`nginx -t && reload` | nginx reload 即可 |
 | 改后端代码 / 迁移 / `.env` | 后端手册 §6，与前端发布互不影响 | 后端容器重建 |
-| 更新图鉴数据 / 精灵图 | 后端手册 §6.2，前端零操作（数据全在远端） | 否 |
+| 更新图鉴数据 / 精灵图 | 后端手册 §6.2 产出新 `data-release`，前端零操作（数据全在远端） | 否 |
 | **调整功能 / 资料页入口布局** | 替换服务器 `assets/public/config/entry-layout.json`，并同步 bump 它与 `entry-layout.version.json` 的 `version` | 否 |
-| **数据更新后老客户端看不到** | 递增 `ZUKAN_DEK_VERSION`（后端手册 §8） | 后端重启 |
+| **数据更新后老客户端看不到** | 确认 `data/current.json` 已指向新 release（不要递增 `ZUKAN_DEK_VERSION`） | 否 |
+| **只换 `/app/img` 某张图** | rsync 覆盖资产域文件；1 小时内客户端缓存过期后可见 | 否 |
 | 前端 H5 回滚 | 构建机重新构建旧 commit + rsync（产物纯静态，换回旧 html+旧 hash 文件原位即可） | nginx reload |
 
 ---
 
 ## 相关文档
 
-- 后端部署手册：`~/Code/zukan-server/docs/deployment.md`（§4 nginx 反代 / §5 验收 / §6 日常更新 / §8 DEK 与缓存版本）
-- [架构总览](../architecture/overview.md) — 页面清单、环境变量 `VITE_API_BASE_URL` 语义
-- [caching/overview.md](../caching/overview.md) — 缓存层级与「版本失效」速查
+- 后端部署手册：`~/Code/zukan-server/docs/deployment.md`（§4 nginx 反代 / §5 验收 / §6 日常更新 / §8 DEK 与数据发布）
+- [架构总览](../architecture/overview.md) — 页面清单、环境变量 `VITE_API_BASE_URL` / `VITE_ASSET_BASE_URL` 语义
+- [caching/overview.md](../caching/overview.md) — 缓存层级与「release 失效」速查
