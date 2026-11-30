@@ -36,7 +36,7 @@ describe('内置布局 entry-layout.json', () => {
             'teams',
             'templates',
             'stats',
-            'notice',
+            'news',
         ]);
         const calc = sections[0].rows[0];
         expect(calc.titleKey).toBe('features.calc.title');
@@ -45,7 +45,7 @@ describe('内置布局 entry-layout.json', () => {
 
     it('资料页三分区 · 概览 6 + 对战数据 1 + 资讯 1', () => {
         const sections = resolveSections(DATA);
-        expect(sections.map((s) => s.key)).toEqual(['overview', 'battle', 'notice']);
+        expect(sections.map((s) => s.key)).toEqual(['overview', 'battle', 'news']);
         expect(sections[0].rows.map((r) => r.key)).toEqual([
             'pokemon',
             'types',
@@ -65,21 +65,21 @@ describe('内置布局 entry-layout.json', () => {
         }
     });
 
-    it('公告条目被功能列表与资料页资讯分区同时引用（只定义一次）', () => {
+    it('新闻条目被功能列表与资料页资讯分区同时引用（只定义一次）', () => {
         const feature = resolveSections(FEATURES)[0].rows.map((r) => r.key);
         const data = resolveSections(DATA)[2].rows.map((r) => r.key);
-        expect(feature).toContain('notice');
-        expect(data).toContain('notice');
-        expect(ENTRY_REGISTRY.filter((e) => e.key === 'notice')).toHaveLength(1);
+        expect(feature).toContain('news');
+        expect(data).toContain('news');
+        expect(ENTRY_REGISTRY.filter((e) => e.key === 'news')).toHaveLength(1);
     });
 });
 
 describe('resolveSections 脏配置防御', () => {
     it('未知 key 丢弃、重复 key 去重，不抛错', () => {
         const sections: EntrySectionConfig[] = [
-            { key: 'x', labelKey: 'x', rows: ['calc', '__unknown__', 'notice', 'calc'] },
+            { key: 'x', labelKey: 'x', rows: ['calc', '__unknown__', 'news', 'calc'] },
         ];
         const resolved = resolveSections(sections);
-        expect(resolved[0].rows.map((r) => r.key)).toEqual(['calc', 'notice']);
+        expect(resolved[0].rows.map((r) => r.key)).toEqual(['calc', 'news']);
     });
 });

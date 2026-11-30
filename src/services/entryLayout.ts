@@ -165,7 +165,10 @@ async function syncLayout(): Promise<void> {
         const remoteVersion = isRecord(meta) && isVersion(meta.version) ? meta.version : null;
         if (remoteVersion === null) throw new Error('版本文件缺少合法的 version（x.xxxx）');
 
-        if (remoteVersion === local.version) {
+        // 本地优先：远端版本不高于本地（程序包内置 / 缓存）时直接用本地。
+        // 否则程序包升级带回的新布局会被服务器上的旧版本「降级」覆盖 ——
+        // 新页面引用的条目 key 在旧布局里不存在，入口会整条消失。
+        if (versionRank(remoteVersion) <= versionRank(local.version)) {
             applyLayout(local);
             lastCheckedAt = Date.now();
             return;

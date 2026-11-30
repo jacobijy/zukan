@@ -1,10 +1,10 @@
 {
-    "version": "1.0000",
+    "version": "1.0001",
     "features": [
         {
             "key": "tools",
             "labelKey": "features.sectionTools",
-            "rows": ["calc", "statcalc", "simulate", "teams", "templates", "stats", "notice"]
+            "rows": ["calc", "statcalc", "simulate", "teams", "templates", "stats", "news"]
         }
     ],
     "data": [
@@ -14,6 +14,6 @@
             "rows": ["pokemon", "types", "moves", "abilities", "items", "eggGroups"]
         },
         { "key": "battle", "labelKey": "data.sectionBattle", "rows": ["battleMeta"] },
-        { "key": "notice", "labelKey": "data.sectionNotice", "rows": ["notice"] }
+        { "key": "news", "labelKey": "data.sectionNews", "rows": ["news"] }
     ]
 }

@@ -8,7 +8,7 @@
  *
  * **布局不在这里**：分区组成与条目顺序由 `src/static/config/entry-layout.json`
  * 描述（程序包内置 + 运行时按版本向服务器资源同步），见
- * `src/services/entryLayout.ts`。同一条目可被多个分区引用（如 `notice` 公告
+ * `src/services/entryLayout.ts`。同一条目可被多个分区引用（如 `news` 游戏新闻
  * 同时进功能列表与资料页的「资讯」分区）。
  */
 import type { HubIconName } from '@/components/shared/HubIcon.vue';
@@ -56,7 +56,7 @@ export interface ResolvedSection {
     rows: readonly EntryRowConfig[];
 }
 
-// ── 注册表：功能 7 条 + 资料 7 条（公告 notice 只有一份，两页分区共用） ──
+// ── 注册表：功能 7 条 + 资料 7 条（新闻 news 只有一份，两页分区共用） ──
 
 export const ENTRY_REGISTRY = [
     // 功能 tab
@@ -178,14 +178,14 @@ export const ENTRY_REGISTRY = [
         iconClass: 'list-row__icon--violet',
         url: '/pages/meta/meta',
     },
-    // 资料 tab · 资讯（同时也是功能列表的「官方公告」——同一条目两处引用）
+    // 资料 tab · 资讯（同时也是功能列表的「游戏新闻」——同一条目两处引用）
     {
-        key: 'notice',
-        titleKey: 'data.notice',
-        descKey: 'data.noticeDesc',
+        key: 'news',
+        titleKey: 'data.news',
+        descKey: 'data.newsDesc',
         icon: 'data-notice',
         iconClass: 'list-row__icon--blue',
-        url: '/pages/notices/notices',
+        url: '/pages/news/news',
     },
 ] as const satisfies readonly EntryRowConfig[];
 

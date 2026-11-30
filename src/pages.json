@@ -136,9 +136,16 @@
       }
     },
     {
-      "path": "pages/notices/notices",
+      "path": "pages/news/news",
       "style": {
-        "navigationBarTitleText": "官方公告",
+        "navigationBarTitleText": "游戏新闻",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/news/news-detail",
+      "style": {
+        "navigationBarTitleText": "新闻详情",
         "navigationStyle": "custom"
       }
     },

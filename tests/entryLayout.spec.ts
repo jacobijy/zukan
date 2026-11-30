@@ -11,7 +11,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const ctrl = vi.hoisted(() => ({
-    version: '1.0000',
+    version: '1.0001',
     layout: null as unknown,
     failVersion: false,
     requests: [] as string[],
@@ -57,7 +57,7 @@ const featureKeys = (mod: Mod) => mod.featureSections.value[0]?.rows.map((r) => 
 
 beforeEach(() => {
     kv = new Map();
-    ctrl.version = '1.0000';
+    ctrl.version = '1.0001';
     ctrl.layout = null;
     ctrl.failVersion = false;
     ctrl.requests = [];
@@ -78,13 +78,13 @@ afterEach(() => {
 describe('本地优先', () => {
     it('无缓存时立即用程序包内置布局渲染', async () => {
         const mod = await freshModule();
-        expect(featureKeys(mod)).toEqual(['calc', 'statcalc', 'simulate', 'teams', 'templates', 'stats', 'notice']);
+        expect(featureKeys(mod)).toEqual(['calc', 'statcalc', 'simulate', 'teams', 'templates', 'stats', 'news']);
     });
 
     it('缓存版本高于内置时优先缓存，版本一致不再下载', async () => {
-        seedCache('2.0000', ['notice', 'calc']);
+        seedCache('2.0000', ['news', 'calc']);
         const mod = await freshModule();
-        expect(featureKeys(mod)).toEqual(['notice', 'calc']);
+        expect(featureKeys(mod)).toEqual(['news', 'calc']);
 
         ctrl.version = '2.0000';
         await mod.ensureEntryLayoutLoaded();
@@ -93,15 +93,26 @@ describe('本地优先', () => {
     });
 
     it('缓存版本低于内置时以内置为准（程序包升级赢过旧缓存）', async () => {
-        seedCache('0.9999', ['notice']);
+        seedCache('0.9999', ['news']);
         const mod = await freshModule();
         expect(featureKeys(mod)).toContain('calc');
     });
 
-    it('末四位递增段生效（1.0001 > 内置 1.0000）', async () => {
-        seedCache('1.0001', ['notice', 'calc']);
+    it('末四位递增段生效（1.0002 > 内置 1.0001）', async () => {
+        seedCache('1.0002', ['news', 'calc']);
         const mod = await freshModule();
-        expect(featureKeys(mod)).toEqual(['notice', 'calc']);
+        expect(featureKeys(mod)).toEqual(['news', 'calc']);
+    });
+
+    it('远端版本低于本地：不下载、不降级（否则新入口会被旧布局覆盖）', async () => {
+        ctrl.version = '0.9999';
+        const mod = await freshModule();
+
+        await mod.ensureEntryLayoutLoaded();
+
+        expect(featureKeys(mod)).toContain('news');
+        expect(ctrl.requests.some((p) => p.startsWith(LAYOUT_PATH))).toBe(false);
+        expect(kv.has(STORAGE_KEY)).toBe(false);
     });
 });
 
@@ -110,27 +121,27 @@ describe('版本不一致才下载', () => {
         ctrl.version = '2.0000';
         ctrl.layout = {
             version: '2.0000',
-            features: [{ key: 'tools', labelKey: 'features.sectionTools', rows: ['notice', 'calc'] }],
-            data: [{ key: 'notice', labelKey: 'data.sectionNotice', rows: ['notice'] }],
+            features: [{ key: 'tools', labelKey: 'features.sectionTools', rows: ['news', 'calc'] }],
+            data: [{ key: 'news', labelKey: 'data.sectionNews', rows: ['news'] }],
         };
         const mod = await freshModule();
 
         await mod.ensureEntryLayoutLoaded();
 
-        expect(featureKeys(mod)).toEqual(['notice', 'calc']);
-        expect(mod.dataSections.value[0]?.rows.map((r) => r.key)).toEqual(['notice']);
+        expect(featureKeys(mod)).toEqual(['news', 'calc']);
+        expect(mod.dataSections.value[0]?.rows.map((r) => r.key)).toEqual(['news']);
         expect(ctrl.requests.some((p) => p.startsWith(`${LAYOUT_PATH}?v=2.0000`))).toBe(true);
 
         const stored = JSON.parse(kv.get(STORAGE_KEY) as string);
         expect(stored.version).toBe('2.0000');
-        expect(stored.features[0].rows).toEqual(['notice', 'calc']);
+        expect(stored.features[0].rows).toEqual(['news', 'calc']);
     });
 
     it('版本文件与完整布局版本不一致：保持本地，不落盘', async () => {
         ctrl.version = '2.0000';
         ctrl.layout = {
             version: '1.0000',
-            features: [{ key: 'tools', labelKey: 'features.sectionTools', rows: ['notice'] }],
+            features: [{ key: 'tools', labelKey: 'features.sectionTools', rows: ['news'] }],
             data: [],
         };
         const mod = await freshModule();
@@ -142,7 +153,7 @@ describe('版本不一致才下载', () => {
     });
 
     it('版本一致：只探测版本，不请求完整布局', async () => {
-        ctrl.version = '1.0000';
+        ctrl.version = '1.0001';
         const mod = await freshModule();
 
         await mod.ensureEntryLayoutLoaded();
@@ -177,7 +188,7 @@ describe('异常降级', () => {
         ctrl.layout = {
             version: '2.0000',
             features: [
-                { key: 'tools', labelKey: 'features.sectionTools', rows: ['notice', 42, '', '__unknown__'] },
+                { key: 'tools', labelKey: 'features.sectionTools', rows: ['news', 42, '', '__unknown__'] },
                 { key: 'tools', labelKey: 'dup', rows: ['calc'] },
                 { key: '', labelKey: 'x', rows: ['calc'] },
             ],
@@ -188,7 +199,7 @@ describe('异常降级', () => {
         await mod.ensureEntryLayoutLoaded();
 
         // 重复分区保留第一份；非字符串行被丢；未知 key 由 resolveSections 丢弃
-        expect(featureKeys(mod)).toEqual(['notice']);
+        expect(featureKeys(mod)).toEqual(['news']);
     });
 });
 
