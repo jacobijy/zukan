@@ -302,6 +302,9 @@ SFC、无需条件编译。
 
 ## 发布 checklist
 
+> 正式发布流程（资源先行、包内 / 包外边界、上传审核、回滚）见
+> [operations/release-mp-app.md](../operations/release-mp-app.md)。下面是构建侧要点。
+
 1. 在 `src/manifest.json` 的 `mp-weixin.appid` 填真实 appid —— 留空时产物
    `project.config.json` 会被置成占位 `touristappid`，无法真机预览/上传。
 2. `pnpm type-check` 0 error、`pnpm test` 全绿。

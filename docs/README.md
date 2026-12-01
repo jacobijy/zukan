@@ -39,6 +39,7 @@
 | 缓存 | [caching/fs-backend-plan.md](caching/fs-backend-plan.md) | 小程序 / App 加密资源本地缓存 fs 后端：主线已实现（按种类注入、预算 + 保护集），真机行为待验证、下载去重未做 |
 | 部署 | [operations/deployment-h5.md](operations/deployment-h5.md) | 前端 H5 线上发布：构建机 `build:h5` → rsync 静态目录 → 与 zukan-server 同域 nginx 分路由衔接 → 前端侧验收 checklist |
 | 部署 | [operations/asset-cdn.md](operations/asset-cdn.md) | 资产 CDN 接入：单一资产域（后端加密资源 + 前端图片 + 对战明文）、`current.json` 版本指针、release 作为数据版本、前端改造清单与验收 |
+| 部署 | [operations/release-mp-app.md](operations/release-mp-app.md) | 小程序 / App 发布手册：包内与包外资源边界、图片 rsync、构建、上传 / 原生工程出包、版本回滚与 checklist |
 
 > 历史文档保留在 [`archive/`](archive/)，不再维护。包括早期加密方案稿、解密流程稿、
 > 旧架构图、REST/encrypted-assets 归档稿等。需要追溯「当初为什么这么设计」时再翻。

@@ -1,5 +1,9 @@
 # Android / iOS：本地资源编译 + 远程共享调试
 
+> 本文讲**调试期**的资源同步与离线工程配置。正式发布（版本号 / 渠道包 / AppKey /
+> 出包上架 / wgt）见
+> [operations/release-mp-app.md](../operations/release-mp-app.md)。
+
 适用拓扑与微信小程序一致：**代码只放在 Linux 开发机上**，用 VS Code Remote-SSH /
 code-server / JetBrains Gateway 连上去远端编辑、构建；**Android Studio / Xcode 跑在
 局域网内另一台 Mac/Windows 上**（App 的真机编译、签名、上架无法在 Linux 完成）。

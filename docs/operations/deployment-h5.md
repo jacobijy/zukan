@@ -33,7 +33,8 @@
 - 服务器**不装前端源码、不运行构建**：产物全在构建机生成，与后端「构建机出包」模式一致。
 
 > 与其他端的发布区分：**App / 各小程序不走这套流程**（各自 `pnpm build:mp-*` /
-> `build:app`，见 [架构总览](../architecture/overview.md)；微信/App 调试期产物同步见
+> `build:app`，包内 / 包外资源边界、上传与出包、回滚见
+> [release-mp-app.md](release-mp-app.md)；调试期产物同步见
 > [mp-weixin-remote-debug.md](../architecture/mp-weixin-remote-debug.md)、
 > [app-remote-debug.md](../architecture/app-remote-debug.md)）。这里只讲线上 H5。
 
