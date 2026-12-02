@@ -65,11 +65,12 @@ import { devtoolsEnabled } from '@/services/devtools/enabled'
 
 const pageSafeArea = usePageSafeArea();
 
-type ToolId = 'probe' | 'text';
+type ToolId = 'probe' | 'text' | 'damage';
 
 const TOOLS: readonly { id: ToolId; label: string }[] = [
     { id: 'probe', label: '资源探测器' },
     { id: 'text', label: '文本浏览' },
+    { id: 'damage', label: '伤害矩阵' },
 ];
 
 const tool = ref<ToolId>('probe');
@@ -84,7 +85,12 @@ async function mount(id: ToolId) {
     Impl.value = null;
     if (!devtoolsEnabled) return;
     // #ifdef H5
-    const mod = id === 'text' ? await import('./DevTextBrowser.vue') : await import('./DevAssetInspector.vue');
+    const mod =
+        id === 'text'
+            ? await import('./DevTextBrowser.vue')
+            : id === 'damage'
+              ? await import('@/components/devtools/DevDamageMatrix.vue')
+              : await import('./DevAssetInspector.vue');
     if (mine !== seq) return;
     Impl.value = mod.default;
     // #endif

@@ -111,6 +111,14 @@ export async function getMoveFlagsById(moveId: number | undefined): Promise<numb
     return mask.get(moveId) ?? 0;
 }
 
+/**
+ * 预取 moveId → 位掩码表。批量计算（开发者工具的伤害矩阵）一次调用后
+ * 按招式同步取 flags，避免逐行 await。
+ */
+export function preloadMoveFlagMask(): Promise<Map<number, number>> {
+    return getMoveFlagMask();
+}
+
 /** 天气 slug（无连字符）→ Weather enum ID（与 calculator.rs 的 WEATHER_* 对齐） */
 const WEATHER_IDS: Record<string, number> = Object.fromEntries(
     Object.entries(weathersJson).map(([slug, id]) => [slug.replace(/-/g, ''), id as number]),
@@ -250,6 +258,8 @@ export interface CalcParams {
     moveType: string;
     moveCategory: 'physical' | 'special';
     moveId?: number; // pokeapi 招式 id，用于查 moveFlagMap（接触/拳/啃咬等）
+    /** 已解析的招式 flags 位掩码；批量调用方预取后传入，避免逐行 await */
+    moveFlags?: number;
 
     /* 战场 */
     weather?: string | null;
@@ -288,31 +298,23 @@ export interface CalcResult {
     hkoLabel: string;
 }
 
+/** 一次批量计算的原始结果（16 档随机伤害） */
+export interface DamageRollResult {
+    min: number;
+    max: number;
+    average: number;
+    rolls: number[];
+}
+
 /**
- * 执行伤害计算
- * 全部在 WASM 中完成计算
+ * 底层批量伤害计算入口。
+ *
+ * 计算器页（`calcDamage`）与开发者工具的伤害矩阵共用这一条构造路径，
+ * 保证工具测到的就是产品实际调用的 WASM 逻辑。WASM 未就绪返回 null。
  */
-export async function calcDamage(params: CalcParams): Promise<CalcResult> {
+export async function runDamageBatch(params: CalcParams): Promise<DamageRollResult | null> {
     const wasm = await ensureWasm();
-    if (!wasm) {
-        return {
-            minDamage: 0,
-            maxDamage: 0,
-            typeEffectiveness: 1,
-            effectivenessLabel: te('calc.wasmNotLoaded'),
-            stabMultiplier: 1,
-            weatherMultiplier: 1,
-            terrainMultiplier: 1,
-            attackerAbilityMultiplier: 1,
-            defenderAbilityMultiplier: 1,
-            criticalMultiplier: 1,
-            minPercent: 0,
-            maxPercent: 0,
-            ohkoPercent: 0,
-            twoHitPercent: 0,
-            hkoLabel: '—',
-        };
-    }
+    if (!wasm) return null;
 
     // 转换参数为枚举 ID
     const moveTypeId = TYPE_IDS[params.moveType.toLowerCase()] || 0;
@@ -337,8 +339,9 @@ export async function calcDamage(params: CalcParams): Promise<CalcResult> {
     const attackStat = params.moveCategory === 'physical' ? params.attackerAtk : params.attackerSpA;
     const defenseStat = params.moveCategory === 'physical' ? params.defenderDef : params.defenderSpD;
 
-    // 招式标志位（按 pokeapi moveId 从 moves_data/common.bin 的 moveFlagMap 派生）
-    const moveFlags = await getMoveFlagsById(params.moveId);
+    // 招式标志位（按 pokeapi moveId 从 moves_data/common.bin 的 moveFlagMap 派生；
+    // 批量调用方可预先解析后直接传入 moveFlags）
+    const moveFlags = params.moveFlags ?? (await getMoveFlagsById(params.moveId));
 
     // 创建 WASM DamageInput
     const input = new wasm.DamageInput(
@@ -361,26 +364,68 @@ export async function calcDamage(params: CalcParams): Promise<CalcResult> {
         moveFlags,
     );
 
-    // 设置能力等级
-    if (params.attackerAtkStage) input.withAttackerAtkStage(params.attackerAtkStage);
-    if (params.attackerSpaStage) input.withAttackerSpaStage(params.attackerSpaStage);
-    if (params.defenderDefStage) input.withDefenderDefStage(params.defenderDefStage);
-    if (params.defenderSpdStage) input.withDefenderSpdStage(params.defenderSpdStage);
+    try {
+        // 设置能力等级
+        if (params.attackerAtkStage) input.withAttackerAtkStage(params.attackerAtkStage);
+        if (params.attackerSpaStage) input.withAttackerSpaStage(params.attackerSpaStage);
+        if (params.defenderDefStage) input.withDefenderDefStage(params.defenderDefStage);
+        if (params.defenderSpdStage) input.withDefenderSpdStage(params.defenderSpdStage);
 
-    // 道具修正
-    if (params.itemMod !== undefined) input.withItemMod(params.itemMod);
-    // 防御方道具（进化奇石/突击背心/抗性树果，行为在 WASM 内）
-    if (params.defenderItem !== undefined) input.withDefenderItem(params.defenderItem);
+        // 道具修正
+        if (params.itemMod !== undefined) input.withItemMod(params.itemMod);
+        // 防御方道具（进化奇石/突击背心/抗性树果，行为在 WASM 内）
+        if (params.defenderItem !== undefined) input.withDefenderItem(params.defenderItem);
 
-    // 执行批量计算（16 个随机种子）
-    const result: BatchDamageResult = wasm.calculateDamageBatch(input);
+        // 执行批量计算（16 个随机种子）
+        const result: BatchDamageResult = wasm.calculateDamageBatch(input);
+        try {
+            return {
+                min: result.min,
+                max: result.max,
+                average: result.average,
+                rolls: Array.from(result.getRolls()),
+            };
+        } finally {
+            // wasm-bindgen 对象不归 JS GC 管理；批量运行必须显式释放。
+            result.free?.();
+        }
+    } finally {
+        input.free?.();
+    }
+}
 
-    const minDamage = result.min;
-    const maxDamage = result.max;
+/**
+ * 执行伤害计算
+ * 全部在 WASM 中完成计算
+ */
+export async function calcDamage(params: CalcParams): Promise<CalcResult> {
+    const batch = await runDamageBatch(params);
+    if (!batch) {
+        return {
+            minDamage: 0,
+            maxDamage: 0,
+            typeEffectiveness: 1,
+            effectivenessLabel: te('calc.wasmNotLoaded'),
+            stabMultiplier: 1,
+            weatherMultiplier: 1,
+            terrainMultiplier: 1,
+            attackerAbilityMultiplier: 1,
+            defenderAbilityMultiplier: 1,
+            criticalMultiplier: 1,
+            minPercent: 0,
+            maxPercent: 0,
+            ohkoPercent: 0,
+            twoHitPercent: 0,
+            hkoLabel: '—',
+        };
+    }
+
+    const minDamage = batch.min;
+    const maxDamage = batch.max;
 
     // 击杀回合 + 浮动区间/概率（按 16 档随机伤害完整分布）
     const hp = params.defenderHP ?? 100;
-    const rolls = Array.from(result.getRolls());
+    const rolls = batch.rolls;
     const { min: minPercent, max: maxPercent } = damagePercentRange(rolls, hp);
     const ohkoPercent = toPercent(ohkoChance(rolls, hp));
     const twoHitPercent = toPercent(twoHitKoChance(rolls, hp));
@@ -413,7 +458,7 @@ export async function calcDamage(params: CalcParams): Promise<CalcResult> {
         terrainMultiplier: 1,
         attackerAbilityMultiplier: 1,
         defenderAbilityMultiplier: 1,
-        criticalMultiplier: isCritical ? 1.5 : 1,
+        criticalMultiplier: params.critical ? 1.5 : 1,
         minPercent,
         maxPercent,
         ohkoPercent,
