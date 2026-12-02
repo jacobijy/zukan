@@ -160,7 +160,8 @@ function mapServerCode(code: string | undefined): AuthApiError['code'] | null {
  * - 登录类（密码 / 第三方换取 token）：401 是凭据无效 → INVALID_CREDENTIALS
  * - 其余（含需鉴权的 bind/unbind）：401 是会话失效 → UNAUTHORIZED
  */
-type MapKind = 'login' | 'register' | 'refresh' | 'change_password' | 'weixin' | 'apple' | 'google' | 'phone' | 'bind' | 'unbind';
+type MapKind =
+    'login' | 'register' | 'refresh' | 'change_password' | 'weixin' | 'apple' | 'google' | 'phone' | 'bind' | 'unbind';
 
 const LOGIN_KINDS: ReadonlySet<MapKind> = new Set(['login', 'weixin', 'apple', 'google', 'phone']);
 

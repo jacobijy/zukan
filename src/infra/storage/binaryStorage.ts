@@ -234,17 +234,11 @@ function getFS(): {
  * 单射性由 tests 断言 `fileNameToKey(keyToFileName(k)) === k` 锁住。
  */
 function keyToFileName(key: string): string {
-    return key
-        .replace(/_/g, '%5F')
-        .replace(/\//g, '%2F')
-        .replace(/:/g, '%3A');
+    return key.replace(/_/g, '%5F').replace(/\//g, '%2F').replace(/:/g, '%3A');
 }
 
 function fileNameToKey(name: string): string {
-    return name
-        .replace(/%3A/g, ':')
-        .replace(/%2F/g, '/')
-        .replace(/%5F/g, '_');
+    return name.replace(/%3A/g, ':').replace(/%2F/g, '/').replace(/%5F/g, '_');
 }
 
 function fsBaseDir(): string | null {
@@ -263,9 +257,7 @@ function fsBaseDir(): string | null {
 
 /** 取精确的底层 ArrayBuffer（fs 只收 ArrayBuffer/string） */
 function toArrayBuffer(data: Uint8Array): ArrayBuffer {
-    return data.byteOffset === 0 && data.byteLength === data.buffer.byteLength
-        ? data.buffer
-        : data.slice().buffer;
+    return data.byteOffset === 0 && data.byteLength === data.buffer.byteLength ? data.buffer : data.slice().buffer;
 }
 
 /** 读文件 → Uint8Array；不存在或读失败返回 null（按 miss 处理） */

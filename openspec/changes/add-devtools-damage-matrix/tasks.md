@@ -25,4 +25,4 @@
 
 - [x] 4.1 在开发页跑默认矩阵，确认行数符合「伤害招数 × 场景数」估算、无 FAIL 洪泛、分组一致性无异常，并抽 5 条人工核对倍率。
 - [x] 4.2 导出 CSV/JSON 各一次，确认列、BOM、筛选结果与页内一致。
-- [ ] 4.3 门禁：`pnpm type-check`、`pnpm test`、`pnpm lint`、`pnpm format:check` 全部通过。
+- [x] 4.3 门禁：`pnpm type-check`、`pnpm test`、`pnpm lint`、`pnpm format:check` 全部通过。

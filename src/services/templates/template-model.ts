@@ -209,16 +209,7 @@ function normalizeSp(input: unknown): Stats {
     return stats as Stats;
 }
 
-const PAYLOAD_KNOWN_KEYS = new Set([
-    'ruleset',
-    'pokemon_id',
-    'nature',
-    'moves',
-    'item',
-    'ivs',
-    'evs',
-    'sp',
-]);
+const PAYLOAD_KNOWN_KEYS = new Set(['ruleset', 'pokemon_id', 'nature', 'moves', 'item', 'ivs', 'evs', 'sp']);
 
 /**
  * 归一化 payload。非对象 / pokemon_id 非正整数 → null（表示「未选宝可梦」，上层按草稿态处理）。
@@ -233,7 +224,9 @@ export function normalizePayload(input: unknown): TemplatePayload | null {
     const ruleset: Ruleset = o.ruleset === 'champions' ? 'champions' : 'standard';
     const rawMoves = Array.isArray(o.moves) ? o.moves : [];
     const moves = [...new Set(rawMoves.filter(isPosInt))].slice(0, LIMITS.maxMoves) as number[];
-    const nature = isNaturePokeIdValid(o.nature as number, ruleset) ? (o.nature as number) : naturePokeIdFromInternal(0, ruleset);
+    const nature = isNaturePokeIdValid(o.nature as number, ruleset)
+        ? (o.nature as number)
+        : naturePokeIdFromInternal(0, ruleset);
     const item = isPosInt(o.item) ? o.item : null;
 
     const known: Record<string, unknown> = {

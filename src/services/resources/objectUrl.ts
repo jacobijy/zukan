@@ -10,8 +10,7 @@
  * 用运行时检测而非 #ifdef，避免 vue-tsc 直接检查时看到重复声明。
  */
 
-const supportsBlobUrl =
-    typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
+const supportsBlobUrl = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
 
 const MIME_EXT: Record<string, string> = {
     'image/png': 'png',
@@ -51,9 +50,7 @@ export async function createImageObjectUrl(
 
     // writeFile 只收 ArrayBuffer/string；TypedArray 需取精确的底层 buffer
     const ab: ArrayBuffer =
-        bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength
-            ? bytes.buffer
-            : bytes.slice().buffer;
+        bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength ? bytes.buffer : bytes.slice().buffer;
 
     await new Promise<void>((resolve, reject) => {
         fs.writeFile({

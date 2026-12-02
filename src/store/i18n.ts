@@ -99,9 +99,7 @@ export const useI18nStore = defineStore('i18n', () => {
             }),
         ]);
         const base = buildNamesLookup(fallbackBundle);
-        return preferredBundle
-            ? overlay(base, buildNamesLookup(preferredBundle))
-            : base;
+        return preferredBundle ? overlay(base, buildNamesLookup(preferredBundle)) : base;
     }
 
     /** 加载当前语言（含英文回落）。并发调用共享同一次 promise。 */

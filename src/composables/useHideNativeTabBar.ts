@@ -1,4 +1,4 @@
-import { onShow } from '@dcloudio/uni-app'
+import { onShow } from '@dcloudio/uni-app';
 
 /**
  * 隐藏 pages.json 声明的原生 tabBar（界面改用自定义浮动胶囊 `components/TabBar.vue`）。
@@ -11,6 +11,6 @@ import { onShow } from '@dcloudio/uni-app'
  */
 export function useHideNativeTabBar(): void {
     onShow(() => {
-        uni.hideTabBar({ animation: false })
-    })
+        uni.hideTabBar({ animation: false });
+    });
 }
