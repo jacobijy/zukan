@@ -44,7 +44,7 @@
                     <text class="team-ro-count">{{ interp('teams.memberCount', { count: payload.members.length }) }}</text>
                 </view>
 
-                <MemberReadonlyCard v-for="(member, i) in payload.members" :key="i" :member="member" />
+                <MemberReadonlyCard v-for="(member, i) in payload.members" :key="i" :member="member" :ruleset="payload.ruleset" />
 
                 <view v-if="payload.members.length === 0" class="team-ro-empty">
                     <text>{{ t('teams.viewEmpty') }}</text>
@@ -66,6 +66,10 @@
                         <text class="format-row__label">{{ t('teams.formatLabel') }}</text>
                         <FormatSwitch :model-value="payload.format" @update:model-value="setFormat" />
                     </view>
+                    <view class="format-row">
+                        <text class="format-row__label">{{ t('teams.rulesetLabel') }}</text>
+                        <RulesetSwitch :model-value="payload.ruleset" @update:model-value="setRuleset" />
+                    </view>
                 </view>
 
                 <!-- 成员 -->
@@ -74,6 +78,7 @@
                     :key="i"
                     :member="member"
                     :format="payload.format"
+                    :ruleset="payload.ruleset"
                     @change="(m: TeamMember) => onMemberChange(i, m)"
                     @remove="onRemoveMember(i)"
                 />
@@ -88,6 +93,16 @@
                     <text>{{ t('teams.addMember') }}</text>
                     <text class="add-member__count">{{ interp('teams.memberCount', { count: payload.members.length }) }}</text>
                 </view>
+
+                <view v-if="payload.members.length < MAX_MEMBERS" class="add-member add-member--template" @click="templatePickerVisible = true">
+                    <!-- #ifdef MP-WEIXIN -->
+                    <text class="ic text-[16px]">{{ glyph('bookmark') }}</text>
+                    <!-- #endif -->
+                    <!-- #ifndef MP-WEIXIN -->
+                    <svg data-ic="bookmark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-4 w-4"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path></svg>
+                    <!-- #endif -->
+                    <text>{{ t('teams.addFromTemplate') }}</text>
+                </view>
             </view>
         </scroll-view>
 
@@ -98,6 +113,13 @@
             :form-title="t('teams.pickForm')"
             :search-placeholder="t('teams.pickerSearch')"
             @pick="onPick"
+        />
+
+        <TemplateImportSheet
+            v-if="isNew || mode === 'edit'"
+            v-model:visible="templatePickerVisible"
+            :ruleset="payload.ruleset"
+            @pick="onTemplatePick"
         />
 
         <!-- 分享码导出：直接编码当前草稿（无需先保存） -->
@@ -125,21 +147,26 @@ import { interp } from '@/services/i18n/ui-i18n';
 import DetailNavbar from '@/components/shared/DetailNavbar.vue';
 import LoginModal from '@/components/shared/LoginModal.vue';
 import FormatSwitch from '@/components/meta/FormatSwitch.vue';
+import RulesetSwitch from '@/components/teams/RulesetSwitch.vue';
 import PokemonPicker from '@/components/shared/PokemonPicker.vue';
 import MemberCard from '@/components/teams/MemberCard.vue';
 import MemberReadonlyCard from '@/components/teams/MemberReadonlyCard.vue';
+import TemplateImportSheet from '@/components/teams/TemplateImportSheet.vue';
 import ShareExportDialog from '@/components/share/ShareExportDialog.vue';
 import TeamSharePreview from '@/components/share/TeamSharePreview.vue';
 import { useTeamsStore, type SaveOutcome } from '@/store/teams';
+import { useTemplatesStore } from '@/store/templates';
 import { authGate } from '@/services/session/authGate';
 import { encodeShareCode } from '@/services/share/share-code';
 import { glyph } from '@/components/icon/glyphs';
 import {
     LIMITS,
     emptyMember,
+    switchRuleset,
     type TeamFormat,
     type TeamMember,
     type TeamPayload,
+    type TeamRuleset,
 } from '@/services/teams/team-model'
 
 const pageSafeArea = usePageSafeArea();
@@ -148,6 +175,7 @@ const MAX_MEMBERS = LIMITS.maxMembers;
 
 const { t } = useI18n();
 const store = useTeamsStore();
+const templatesStore = useTemplatesStore();
 
 const isNew = computed(() => store.currentId === null);
 const payload = computed<TeamPayload>(() => store.draftPayload);
@@ -157,6 +185,7 @@ const mode = ref<'view' | 'edit'>('view');
 const viewTitle = computed(() => store.draftName || t('teams.defaultName'));
 
 const pickerVisible = ref(false);
+const templatePickerVisible = ref(false);
 
 // ── 分享码导出（编码当前草稿，不要求先保存；空队伍禁用） ──
 const exportVisible = ref(false);
@@ -270,6 +299,12 @@ function setFormat(format: TeamFormat): void {
     store.replacePayload({ ...payload.value, format });
 }
 
+/** 切换规则：目标规则有加点就原样保留，没有就从源规则换算等价数据；不弹确认。 */
+function setRuleset(ruleset: TeamRuleset): void {
+    if (ruleset === payload.value.ruleset) return;
+    store.replacePayload(switchRuleset(payload.value, ruleset));
+}
+
 // ── 成员增删改 ──
 function onMemberChange(index: number, member: TeamMember): void {
     const members = payload.value.members.slice();
@@ -284,8 +319,14 @@ function onRemoveMember(index: number): void {
 }
 function onPick(speciesId: number, formId?: number): void {
     if (payload.value.members.length >= MAX_MEMBERS) return;
-    const members = [...payload.value.members, emptyMember(speciesId, formId)];
+    const members = [...payload.value.members, emptyMember(speciesId, formId, payload.value.ruleset)];
     store.replacePayload({ ...payload.value, members });
+}
+
+/** 「从模板添加」：模板选择浮层已完成规则校验与字段转换，这里只负责追加成员。 */
+function onTemplatePick(member: TeamMember): void {
+    if (payload.value.members.length >= MAX_MEMBERS) return;
+    store.replacePayload({ ...payload.value, members: [...payload.value.members, member] });
 }
 
 // ── 保存 ──
@@ -330,6 +371,8 @@ const showLogin = computed({
 });
 function onLoginSuccess(): void {
     authGate.notifySuccess();
+    // 「从模板添加」浮层开着时，登录后补拉云端模板列表。
+    if (templatePickerVisible.value) void templatesStore.load(true);
 }
 </script>
 
@@ -490,5 +533,15 @@ function onLoginSuccess(): void {
     font-size: 12px;
     font-weight: 800;
     color: #b0b5bf;
+}
+
+.add-member--template {
+    border-color: #c9d8f5;
+    background: rgba(240, 246, 255, 0.72);
+    color: #4d74b8;
+
+    &:active {
+        opacity: 0.8;
+    }
 }
 </style>

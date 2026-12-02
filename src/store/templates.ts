@@ -392,6 +392,32 @@ export const useTemplatesStore = defineStore('templates', () => {
         }
     }
 
+    /**
+     * 只取一条模板的 payload，不改当前编辑态（供队伍「从模板添加」等跨栏目读取）。
+     * 本地草稿直接返回克隆；云端优先用已缓存的 preview，未命中才 GET 并写回 preview。
+     * 云端 payload 非法 / 404 → 返回 null（404 同时摘除云端记录）。
+     */
+    async function resolvePayload(id: string): Promise<TemplatePayload | null> {
+        const draft = findDraft(id);
+        if (draft) return clonePayload(draft.payload);
+
+        if (id in previews.value) return clonePayload(previews.value[id]);
+
+        try {
+            const t = await templatesApi.getTemplate(id);
+            const payload = normalizePayload(t.payload);
+            setPreview(id, payload, t.updated_at);
+            return clonePayload(payload);
+        } catch (e) {
+            if (isRestError(e) && e.statusCode === 404) {
+                removeCloud(id);
+                dropPreview(id);
+                return null;
+            }
+            throw e;
+        }
+    }
+
     function setName(name: string): void {
         draftName.value = name;
     }
@@ -568,6 +594,7 @@ export const useTemplatesStore = defineStore('templates', () => {
         clearPreviews,
         beginCreate,
         open,
+        resolvePayload,
         setName,
         replacePayload,
         saveDraft,

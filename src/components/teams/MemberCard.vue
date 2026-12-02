@@ -40,7 +40,7 @@
         </view>
 
         <view v-if="expanded" class="member-card__body">
-            <button class="popular-btn" @click="applyPopular">
+            <button v-if="ruleset === 'champions'" class="popular-btn" @click="applyPopular">
                 <!-- #ifdef MP-WEIXIN -->
                 <text class="ic text-[16px]">{{ glyph('sparkle') }}</text>
                 <!-- #endif -->
@@ -103,8 +103,19 @@
             </view>
 
             <view class="spread-block">
-                <text class="field-row__label">{{ t('teams.fieldSpread') }}</text>
-                <SpreadEditor :model-value="member.spread" @update:model-value="(s: TeamSpread) => update({ spread: s })" />
+                <text class="field-row__label">{{ ruleset === 'champions' ? t('teams.fieldSpread') : t('teams.fieldStats') }}</text>
+                <SpreadEditor
+                    v-if="ruleset === 'champions'"
+                    :model-value="member.spread ?? emptySpread()"
+                    @update:model-value="(s: TeamSpread) => update({ spread: s })"
+                />
+                <StandardSpreadEditor
+                    v-else
+                    :ivs="member.ivs ?? fullIvs()"
+                    :evs="member.evs ?? emptySpread()"
+                    @update:ivs="(v: TeamStats) => update({ ivs: v })"
+                    @update:evs="(v: TeamStats) => update({ evs: v })"
+                />
             </view>
         </view>
 
@@ -157,6 +168,7 @@ import { useI18n } from 'vue-i18n';
 import EncryptedSprite from '@/components/sprite/EncryptedSprite.vue';
 import OptionSheet, { type SheetOption } from '@/components/shared/OptionSheet.vue';
 import SpreadEditor from '@/components/teams/SpreadEditor.vue';
+import StandardSpreadEditor from '@/components/teams/StandardSpreadEditor.vue';
 import SelectedMoveChip from '@/components/teams/SelectedMoveChip.vue';
 import { useI18nStore } from '@/store/i18n';
 import { usePokemonStore } from '@/store/pokemon';
@@ -166,16 +178,26 @@ import {
     type AbilityIds,
 } from '@/services/teams/member-options';
 import { buildPopularPatch } from '@/services/teams/popular';
-import { CHAMPION_ALIGNMENTS } from '@/pages/statcalc/statcalc-options';
-import { LIMITS, type TeamSpread, type TeamMember, type TeamFormat } from '@/services/teams/team-model';
+import { CHAMPION_ALIGNMENTS, NATURES } from '@/pages/statcalc/statcalc-options';
+import {
+    LIMITS,
+    emptySpread,
+    fullIvs,
+    type TeamStats,
+    type TeamSpread,
+    type TeamMember,
+    type TeamFormat,
+    type TeamRuleset,
+} from '@/services/teams/team-model';
 import { glyph } from '@/components/icon/glyphs';
 
-type Alignment = (typeof CHAMPION_ALIGNMENTS)[number];
+type Alignment = (typeof NATURES)[number];
 type SheetKind = '' | 'ability' | 'item' | 'nature' | 'moves';
 
 const props = defineProps<{
     member: TeamMember;
     format: TeamFormat;
+    ruleset: TeamRuleset;
 }>();
 const emit = defineEmits<{
     change: [member: TeamMember];
@@ -268,8 +290,9 @@ const itemText = computed(() =>
     props.member.item_id ? i18nStore.itemName(props.member.item_id) : t('teams.none'),
 );
 const natureText = computed(() => {
-    const align = CHAMPION_ALIGNMENTS.find((a) => a.slug === props.member.nature);
-    return align ? i18nStore.natureName(align.pokeId) ?? cap(align.slug) : t('teams.none');
+    // NATURES 含全部 25 种，champions 的 21 种是它的子集，展示统一走它。
+    const n = NATURES.find((x) => x.slug === props.member.nature);
+    return n ? i18nStore.natureName(n.pokeId) ?? cap(n.slug) : t('teams.none');
 });
 
 const collapsedSummary = computed(() => {
@@ -329,8 +352,12 @@ function natureSubtitle(mods: Alignment['mods']): string | undefined {
     return parts.length ? parts.join(' · ') : undefined;
 }
 
+const naturePool = computed<readonly Alignment[]>(() =>
+    props.ruleset === 'champions' ? CHAMPION_ALIGNMENTS : NATURES,
+);
+
 const natureOptions = computed<SheetOption[]>(() =>
-    CHAMPION_ALIGNMENTS.map((a) => ({
+    naturePool.value.map((a) => ({
         id: a.slug,
         label: i18nStore.natureName(a.pokeId) ?? cap(a.slug),
         subtitle: natureSubtitle(a.mods),

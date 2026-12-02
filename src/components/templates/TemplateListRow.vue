@@ -1,5 +1,5 @@
 <template>
-    <view class="template-list-row">
+    <view class="template-list-row" :class="{ 'template-list-row--disabled': disabled }">
         <view
             v-if="selecting"
             class="template-list-row__check"
@@ -39,6 +39,7 @@
             <view class="template-list-row__text">
                 <view class="template-list-row__name-row">
                     <text class="template-list-row__name">{{ record.name }}</text>
+                    <text v-if="showRuleset && rulesetLabel" class="template-list-row__badge template-list-row__badge--ruleset">{{ rulesetLabel }}</text>
                     <text v-if="isLocalDraft" class="template-list-row__badge template-list-row__badge--local">{{ t('templates.stateLocal') }}</text>
                 </view>
                 <view class="template-list-row__meta">
@@ -77,8 +78,12 @@ const props = withDefaults(
         /** 管理态：行前显示勾选圈 */
         selecting?: boolean;
         selected?: boolean;
+        /** 额外显示规则标签（队伍「从模板添加」用） */
+        showRuleset?: boolean;
+        /** 置灰（规则不匹配等），点击事件仍由调用方处理 */
+        disabled?: boolean;
     }>(),
-    { preview: null, selecting: false, selected: false },
+    { preview: null, selecting: false, selected: false, showRuleset: false, disabled: false },
 );
 const emit = defineEmits<{
     select: [];
@@ -104,6 +109,14 @@ const formLabel = computed(() => speciesModel.value?.formLabel ?? '');
 
 /** 仅本地草稿显示「草稿」徽章；云端记录不显示同步状态。 */
 const isLocalDraft = computed(() => props.record.sync === 'local');
+
+const rulesetLabel = computed(() => {
+    const payload = displayPayload.value;
+    if (!payload) return '';
+    return payload.ruleset === 'champions'
+        ? t('templates.rulesetChampions')
+        : t('templates.rulesetStandard');
+});
 
 // RFC3339/UTC → 紧凑展示（YYYY-MM-DD HH:mm，UTC）
 const updatedText = computed(() => props.record.updatedAt.replace('T', ' ').slice(0, 16) + ' UTC');
@@ -173,6 +186,15 @@ const updatedText = computed(() => props.record.updatedAt.replace('T', ' ').slic
 .template-list-row__badge--local {
     background: #f0f1f4;
     color: #9aa0ab;
+}
+
+.template-list-row__badge--ruleset {
+    background: #e8f0ff;
+    color: #4d74b8;
+}
+
+.template-list-row--disabled {
+    opacity: 0.45;
 }
 
 .template-list-row__meta {

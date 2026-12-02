@@ -172,3 +172,57 @@ export async function fetchPokemonList(
     const bundle = await resourceManager.getPokemonGen(genId);
     return mergeBundleToModel(bundle, names);
 }
+
+// ── pokemon id → species / form 身份 ─────────────────────
+export interface PokemonIdentity {
+    /** PokeAPI pokemon.id（含形态） */
+    id: number;
+    /** PokeAPI species / 全国图鉴 species id */
+    speciesId: number;
+    /** 非默认形态时给出 form id（= pokemon.id），默认形态为 undefined */
+    formId?: number;
+}
+
+/** id → 身份缓存（跨实例共享，放模块顶层）。null = 已确认所有世代都找不到。 */
+const identityCache = new Map<number, PokemonIdentity | null>();
+
+function identityOf(id: number, speciesId: number): PokemonIdentity {
+    return speciesId === id ? { id, speciesId } : { id, speciesId, formId: id };
+}
+
+/**
+ * 按 PokeAPI pokemon.id 解析 species / form。
+ *
+ * 模板只存单字段 `pokemon_id`（默认形态=物种号，非默认形态 10000+），而队伍成员需要
+ * `species_id + form_id`。默认形态可直接用 `genForPokemonId` 定位世代 bundle；非默认形态
+ * 的 10000+ 号段不属于任何全国图鉴世代，只能顺序扫描各世代 bundle。结果按 id 缓存，
+ * bundle 本身由 resourceManager 缓存，重复调用不会再走网络。
+ *
+ * 与本模块其它函数一样不 import store，避免 store/i18n 成环。
+ */
+export async function resolvePokemonIdentity(id: number): Promise<PokemonIdentity | null> {
+    if (!Number.isInteger(id) || id <= 0) return null;
+    if (identityCache.has(id)) return identityCache.get(id)!;
+
+    const gen = genForPokemonId(id);
+    if (gen !== null) {
+        const bundle = await resourceManager.getPokemonGen(gen);
+        const entry = bundle.baseEntries.find((b) => b.id === id);
+        const identity = entry ? identityOf(id, entry.speciesId || id) : null;
+        identityCache.set(id, identity);
+        return identity;
+    }
+
+    // 非默认形态：顺序扫描；命中即停（bundle 有缓存）。
+    for (let g = 1; g <= 9; g++) {
+        const bundle = await resourceManager.getPokemonGen(g);
+        const entry = bundle.baseEntries.find((b) => b.id === id);
+        if (entry) {
+            const identity = identityOf(id, entry.speciesId || id);
+            identityCache.set(id, identity);
+            return identity;
+        }
+    }
+    identityCache.set(id, null);
+    return null;
+}

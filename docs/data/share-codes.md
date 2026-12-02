@@ -39,6 +39,9 @@ byte 3..    UTF-8 JSON body
 - **不含**云端 id、时间戳、属主信息 —— 导入永远是**新建**，与原作者再无关联。
 - `payload` 内全是跨语言稳定 id / slug（species/move/item/ability id、nature slug 或
   PokeAPI nature id），因此分享码跨 UI 语言 / 内容语言通用。
+- 队伍 payload 自双规则起可带 `ruleset` 与 standard 成员的 `ivs/evs`（见
+  [teams.md](teams.md)）。这些是新增字段，**不升分享码版本**：新客户端完整往返；旧客户端
+  会把它们当未知字段保留、按 champions 渲染（`spread` 归零），保存时不会破坏新字段。
 - 编码侧只保证 body JSON 的 UTF-8 字节 ≤ **32 KiB**（与两个服务端契约同口径）。
 
 ### v1 历史信封（仅解码兼容）

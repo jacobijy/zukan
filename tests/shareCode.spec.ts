@@ -39,6 +39,7 @@ function rawCode(header: [number, number, number], body?: string | object): stri
 const MAGIC: [number, number] = [0x5a, 0x4b];
 const TEAM_PAYLOAD: TeamPayload = {
     format: 'doubles',
+    ruleset: 'champions',
     members: [
         {
             species_id: 6,
@@ -83,6 +84,25 @@ describe('encodeShareCode / decodeShareCode 往返', () => {
         const decoded = decodeShareCode(encodeShareCode('template', payload));
         expect(decoded.kind).toBe('template');
         expect(decoded.payload).toEqual(payload);
+    });
+
+    it('队伍：standard 规则（IV/EV）payload 往返', () => {
+        const payload: TeamPayload = {
+            format: 'singles',
+            ruleset: 'standard',
+            members: [
+                {
+                    species_id: 25,
+                    nature: 'timid',
+                    moves: [85],
+                    ivs: { hp: 31, atk: 0, def: 31, spa: 31, spd: 31, spe: 31 },
+                    evs: { hp: 0, atk: 0, def: 4, spa: 252, spd: 0, spe: 252 },
+                },
+            ],
+        };
+        const decoded = decodeShareCode(encodeShareCode('team', payload));
+        expect(decoded.kind).toBe('team');
+        expect(normalizeTeam(decoded.payload)).toEqual(payload);
     });
 
     it('UTF-8：多字节中文 + emoji（4 字节码点）payload 字段往返', () => {
@@ -201,7 +221,7 @@ describe('decode 结果接领域 normalize', () => {
         expect(team.format).toBe('singles');
         expect(team.members).toHaveLength(1);
         expect(team.members[0].moves).toEqual([1, 2]);
-        expect(team.members[0].spread.hp).toBe(32);
+        expect(team.members[0].spread!.hp).toBe(32);
         expect(team.members[0].nature).toBe('serious');
         expect((team as unknown as Record<string, unknown>).futureField).toEqual({ keep: true });
     });

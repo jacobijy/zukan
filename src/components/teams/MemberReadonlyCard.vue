@@ -32,8 +32,8 @@
             </view>
 
             <view class="member-ro__section">
-                <text class="member-ro__label">{{ t('teams.fieldSpread') }}</text>
-                <text v-if="spreadText" class="member-ro__spread">{{ spreadText }}</text>
+                <text class="member-ro__label">{{ ruleset === 'champions' ? t('teams.fieldSpread') : t('teams.fieldStats') }}</text>
+                <text v-if="statsText" class="member-ro__spread">{{ statsText }}</text>
                 <text v-else class="member-ro__empty">{{ t('teams.none') }}</text>
             </view>
         </view>
@@ -48,10 +48,10 @@ import SelectedMoveChip from '@/components/teams/SelectedMoveChip.vue';
 import { useI18nStore } from '@/store/i18n';
 import { usePokemonStore } from '@/store/pokemon';
 import { loadMovePoolForForm } from '@/services/teams/member-options';
-import { CHAMPION_ALIGNMENTS } from '@/pages/statcalc/statcalc-options';
-import type { TeamMember } from '@/services/teams/team-model';
+import { NATURES } from '@/pages/statcalc/statcalc-options';
+import { emptySpread, fullIvs, type TeamMember, type TeamRuleset } from '@/services/teams/team-model';
 
-const props = defineProps<{ member: TeamMember }>();
+const props = defineProps<{ member: TeamMember; ruleset: TeamRuleset }>();
 
 const { t } = useI18n();
 const i18nStore = useI18nStore();
@@ -67,8 +67,8 @@ const formText = computed(
 );
 
 const natureText = computed(() => {
-    const align = CHAMPION_ALIGNMENTS.find((a) => a.slug === props.member.nature);
-    return align ? i18nStore.natureName(align.pokeId) ?? '' : '';
+    const n = NATURES.find((x) => x.slug === props.member.nature);
+    return n ? i18nStore.natureName(n.pokeId) ?? '' : '';
 });
 const abilityText = computed(() =>
     props.member.ability_id ? i18nStore.abilityName(props.member.ability_id) ?? '' : '',
@@ -99,13 +99,28 @@ function typeOfMove(id: number): string | undefined {
     return pool.value.find((r) => r.id === id)?.type;
 }
 
-// ── SP 分配（只列非零项） ──
-const SP_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'] as const;
-const spreadText = computed(() =>
-    SP_KEYS.filter((k) => props.member.spread[k] > 0)
-        .map((k) => `${t(`teams.sp.${k}`)} ${props.member.spread[k]}`)
-        .join(' · '),
-);
+// ── 加点摘要（只列非默认项） ──
+const STAT_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'] as const;
+const statsText = computed(() => {
+    const parts: string[] = [];
+    if (props.ruleset === 'champions') {
+        const spread = props.member.spread ?? emptySpread();
+        for (const k of STAT_KEYS) {
+            if (spread[k] > 0) parts.push(`${t(`teams.sp.${k}`)} ${spread[k]}`);
+        }
+        return parts.join(' · ');
+    }
+
+    const evs = props.member.evs ?? emptySpread();
+    const ivs = props.member.ivs ?? fullIvs();
+    for (const k of STAT_KEYS) {
+        if (evs[k] > 0) parts.push(`${t(`teams.sp.${k}`)} ${evs[k]}`);
+    }
+    const lowIvs = STAT_KEYS.filter((k) => ivs[k] !== 31).map((k) => `${t(`teams.sp.${k}`)} ${ivs[k]}`);
+    const evText = parts.length ? `EV ${parts.join(' · ')}` : '';
+    const ivText = lowIvs.length ? `IV ${lowIvs.join(' · ')}` : '';
+    return [evText, ivText].filter(Boolean).join(' · ');
+});
 </script>
 
 <style lang="scss" scoped>

@@ -6,9 +6,12 @@
  * 让“老版本 / 异常输入 / 更新版本客户端写入的数据”都能安全落地。
  *
  * 零平台依赖（不 import Vue / uni），可直接在 node 测试环境运行。
- * 性格合法 slug 复用《能力值计算器》里经核对的单一数据源 CHAMPION_ALIGNMENTS。
+ * 性格 / 养成常量复用《能力值计算器》里经核对的单一数据源：
+ * - champions 性格用 CHAMPION_ALIGNMENTS（21 种），standard 用 NATURES（25 种）；
+ * - IV/EV 上下限与 clamp 用 statcalc-engine 的常量 / 纯函数。
  */
-import { CHAMPION_ALIGNMENTS } from '@/pages/statcalc/statcalc-options';
+import { CHAMPION_ALIGNMENTS, NATURES } from '@/pages/statcalc/statcalc-options';
+import { MAX_EV_TOTAL, MAX_IV, clampEv, clampIv } from '@/pages/statcalc/statcalc-engine';
 
 // ── 约束常量（与 docs/data/teams.md 服务端契约一致） ──────────────
 export const LIMITS = {
@@ -24,9 +27,13 @@ export const LIMITS = {
 
 // ── 类型 ───────────────────────────────────────────────
 export type TeamFormat = 'singles' | 'doubles';
+/** 队伍规则版本：standard 记 IV/EV，champions 记 SP。 */
+export type TeamRuleset = 'standard' | 'champions';
+/** 旧队伍没有 ruleset 字段，一律按 Champions 落地。 */
+export const DEFAULT_RULESET: TeamRuleset = 'champions';
 
-/** SP 加点（Champions 用 SP 取代传统 EV，每项 0..32） */
-export interface TeamSpread {
+/** 六维数值（SP / IV / EV 同形） */
+export interface TeamStats {
     hp: number;
     atk: number;
     def: number;
@@ -34,6 +41,9 @@ export interface TeamSpread {
     spd: number;
     spe: number;
 }
+
+/** Champions SP 加点（每项 0..32；保留改名前的类型名，供现有引用）。 */
+export type TeamSpread = TeamStats;
 
 /** 队伍成员；id 一律存稳定标识，展示名在渲染层解析 */
 export interface TeamMember {
@@ -43,41 +53,64 @@ export interface TeamMember {
     form_id?: number;
     ability_id?: number;
     item_id?: number;
-    /** Champions Stat Alignment slug（跨语言稳定） */
+    /** 性格 slug（跨语言稳定）：champions 为 Stat Alignment，standard 为 25 种性格 */
     nature: string;
     /** PokeAPI move id，去重保序，≤4 */
     moves: number[];
-    spread: TeamSpread;
+    /** champions：SP 加点（0..32） */
+    spread?: TeamSpread;
+    /** standard：个体值（0..31） */
+    ivs?: TeamStats;
+    /** standard：努力值（单项 0..252、总和 ≤510、按 4 对齐） */
+    evs?: TeamStats;
 }
 
 export interface TeamPayload {
     format: TeamFormat;
+    ruleset: TeamRuleset;
     members: TeamMember[];
 }
 
 // ── 性格 ───────────────────────────────────────────────
 /** 默认性格：Serious（Champions 唯一中性） */
 export const DEFAULT_NATURE = 'serious';
-const NATURE_SLUGS = new Set(CHAMPION_ALIGNMENTS.map((a) => a.slug));
+const CHAMPION_NATURE_SLUGS = new Set(CHAMPION_ALIGNMENTS.map((a) => a.slug));
+const STANDARD_NATURE_SLUGS = new Set(NATURES.map((n) => n.slug));
+
+function isValidNature(slug: unknown, ruleset: TeamRuleset): slug is string {
+    if (typeof slug !== 'string') return false;
+    return (ruleset === 'champions' ? CHAMPION_NATURE_SLUGS : STANDARD_NATURE_SLUGS).has(slug);
+}
 
 // ── 空结构构造 ─────────────────────────────────────────
+const STAT_KEYS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'] as const;
+
 export function emptySpread(): TeamSpread {
     return { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 };
 }
 
-export function emptyMember(speciesId: number, formId?: number): TeamMember {
+export function fullIvs(): TeamStats {
+    return { hp: MAX_IV, atk: MAX_IV, def: MAX_IV, spa: MAX_IV, spd: MAX_IV, spe: MAX_IV };
+}
+
+export function emptyMember(speciesId: number, formId?: number, ruleset: TeamRuleset = DEFAULT_RULESET): TeamMember {
     const member: TeamMember = {
         species_id: speciesId,
         nature: DEFAULT_NATURE,
         moves: [],
-        spread: emptySpread(),
     };
+    if (ruleset === 'standard') {
+        member.ivs = fullIvs();
+        member.evs = emptySpread();
+    } else {
+        member.spread = emptySpread();
+    }
     if (formId) member.form_id = formId;
     return member;
 }
 
-export function emptyPayload(format: TeamFormat = 'singles'): TeamPayload {
-    return { format, members: [] };
+export function emptyPayload(format: TeamFormat = 'singles', ruleset: TeamRuleset = DEFAULT_RULESET): TeamPayload {
+    return { format, ruleset, members: [] };
 }
 
 // ── 纯函数：归一化 ──────────────────────────────────────
@@ -104,15 +137,59 @@ export function normalizeSpread(input: unknown): TeamSpread {
     };
 }
 
+/** 归一化 IV：六维 clamp 0..31；非整数 / 缺失 → 0。 */
+export function normalizeIvs(input: unknown): TeamStats {
+    const o = (input ?? {}) as Record<string, unknown>;
+    const out = {} as Record<(typeof STAT_KEYS)[number], number>;
+    for (const key of STAT_KEYS) {
+        const v = o[key];
+        out[key] = typeof v === 'number' && Number.isInteger(v) ? clampIv(v) : 0;
+    }
+    return out as TeamStats;
+}
+
+/** 归一化 EV：逐项 clamp 0..252 → 按 4 对齐 → 总和压回 ≤510。 */
+export function normalizeEvs(input: unknown): TeamStats {
+    const o = (input ?? {}) as Record<string, unknown>;
+    const stats = {} as Record<(typeof STAT_KEYS)[number], number>;
+    let total = 0;
+    for (const key of STAT_KEYS) {
+        const v = o[key];
+        const clamped = typeof v === 'number' && Number.isInteger(v) ? clampEv(v) : 0;
+        const aligned = clamped - (clamped % 4);
+        stats[key] = aligned;
+        total += aligned;
+    }
+    let overflow = total - MAX_EV_TOTAL;
+    for (let i = STAT_KEYS.length - 1; i >= 0 && overflow > 0; i--) {
+        const key = STAT_KEYS[i];
+        const take = Math.min(stats[key], Math.ceil(overflow / 4) * 4);
+        stats[key] -= take;
+        overflow -= take;
+    }
+    return stats as TeamStats;
+}
+
 /**
  * 归一化单个成员。
  * species_id 非正整数 → 返回 null（上层过滤）；form/ability/item 非正则剔除；
- * moves 滤正整数 → 按 id 去重保序 → slice(0,4)；nature 非法 → serious。
+ * moves 滤正整数 → 按 id 去重保序 → slice(0,4)；nature 按规则校验，非法 → serious。
+ * 养成字段按 ruleset 归一：champions 只有 spread，standard 只有 ivs/evs。
  * 未知字段保留（前向兼容更新版本客户端），已知字段以归一值覆盖。
  */
-const MEMBER_KNOWN_KEYS = new Set(['species_id', 'form_id', 'ability_id', 'item_id', 'nature', 'moves', 'spread']);
+const MEMBER_KNOWN_KEYS = new Set([
+    'species_id',
+    'form_id',
+    'ability_id',
+    'item_id',
+    'nature',
+    'moves',
+    'spread',
+    'ivs',
+    'evs',
+]);
 
-export function normalizeMember(input: unknown): TeamMember | null {
+export function normalizeMember(input: unknown, ruleset: TeamRuleset = DEFAULT_RULESET): TeamMember | null {
     if (typeof input !== 'object' || input === null) return null;
     const o = input as Record<string, unknown>;
     if (!isPosInt(o.species_id)) return null;
@@ -121,14 +198,19 @@ export function normalizeMember(input: unknown): TeamMember | null {
     const formId = isPosInt(o.form_id) && o.form_id !== o.species_id ? o.form_id : undefined;
     const rawMoves = Array.isArray(o.moves) ? o.moves : [];
     const moves = [...new Set(rawMoves.filter(isPosInt))].slice(0, LIMITS.maxMoves) as number[];
-    const nature = typeof o.nature === 'string' && NATURE_SLUGS.has(o.nature) ? o.nature : DEFAULT_NATURE;
+    const nature = isValidNature(o.nature, ruleset) ? o.nature : DEFAULT_NATURE;
 
     const known: Record<string, unknown> = {
         species_id: o.species_id,
         nature,
         moves,
-        spread: normalizeSpread(o.spread),
     };
+    if (ruleset === 'champions') {
+        known.spread = normalizeSpread(o.spread);
+    } else {
+        known.ivs = normalizeIvs(o.ivs);
+        known.evs = normalizeEvs(o.evs);
+    }
     if (formId !== undefined) known.form_id = formId;
     if (isPosInt(o.ability_id)) known.ability_id = o.ability_id;
     if (isPosInt(o.item_id)) known.item_id = o.item_id;
@@ -143,20 +225,83 @@ export function normalizeMember(input: unknown): TeamMember | null {
 
 /**
  * 归一化整个 payload。非对象 → 空 payload；format 非法 → singles；
- * members 逐个 normalize 后滤掉 null 并 slice(0,6)；未知顶层字段保留。
+ * ruleset 仅 'standard' 保留，其余 / 缺失 → champions（旧队伍兼容）；
+ * members 按 ruleset 逐个 normalize 后滤掉 null 并 slice(0,6)；未知顶层字段保留。
  */
 export function normalizePayload(input: unknown): TeamPayload {
     if (typeof input !== 'object' || input === null) return emptyPayload();
     const o = input as Record<string, unknown>;
 
     const format: TeamFormat = o.format === 'doubles' ? 'doubles' : 'singles';
+    const ruleset: TeamRuleset = o.ruleset === 'standard' ? 'standard' : 'champions';
     const rawMembers = Array.isArray(o.members) ? o.members : [];
     const members = rawMembers
-        .map(normalizeMember)
+        .map((m) => normalizeMember(m, ruleset))
         .filter((m): m is TeamMember => m !== null)
         .slice(0, LIMITS.maxMembers);
 
-    return { ...o, format, members } as TeamPayload;
+    return { ...o, format, ruleset, members } as TeamPayload;
+}
+
+/**
+ * 规则换算常量：Champions 固定 Lv50、IV 满 31，每点 SP 直接 +1 能力；
+ * 标准规则 Lv50 下每 8 EV 才 +1 能力（4 EV 只在 Lv100 是 1 点）。
+ * 换算取「同等级下能力值等效」，不是简单的点数比例。
+ */
+const EV_PER_SP = 8;
+
+/** Champions SP → 标准 EV（同 Lv50 等效；超出单项 / 总和上限时按标准规则收边）。 */
+export function evsFromSpread(spread: TeamSpread): TeamStats {
+    const raw = {
+        hp: spread.hp * EV_PER_SP,
+        atk: spread.atk * EV_PER_SP,
+        def: spread.def * EV_PER_SP,
+        spa: spread.spa * EV_PER_SP,
+        spd: spread.spd * EV_PER_SP,
+        spe: spread.spe * EV_PER_SP,
+    };
+    return normalizeEvs(raw);
+}
+
+/** 标准 EV → Champions SP（同 Lv50 等效，向下取整；IV 差异无法在 Champions 中表达）。 */
+export function spreadFromEvs(evs: TeamStats): TeamSpread {
+    const raw = {
+        hp: Math.floor(evs.hp / EV_PER_SP),
+        atk: Math.floor(evs.atk / EV_PER_SP),
+        def: Math.floor(evs.def / EV_PER_SP),
+        spa: Math.floor(evs.spa / EV_PER_SP),
+        spd: Math.floor(evs.spd / EV_PER_SP),
+        spe: Math.floor(evs.spe / EV_PER_SP),
+    };
+    return normalizeSpread(raw);
+}
+
+/**
+ * 切换规则版本：保留公共字段（宝可梦 / 形态 / 特性 / 道具 / 性格 / 招式）。
+ * 目标规则已有加点数据时原样保留；没有时从源规则加减点**换算等价的养成数据**
+ * （Champions SP ↔ 标准 IV/EV，按 Lv50 能力值等效）。切到 champions 时
+ * 非 Champions 中性性格回落 serious。
+ */
+export function switchRuleset(payload: TeamPayload, to: TeamRuleset): TeamPayload {
+    if (payload.ruleset === to) return payload;
+    const members = payload.members.map((member): TeamMember => {
+        const base: TeamMember = {
+            species_id: member.species_id,
+            nature: isValidNature(member.nature, to) ? member.nature : DEFAULT_NATURE,
+            moves: [...member.moves],
+        };
+        if (member.form_id !== undefined) base.form_id = member.form_id;
+        if (member.ability_id !== undefined) base.ability_id = member.ability_id;
+        if (member.item_id !== undefined) base.item_id = member.item_id;
+        if (to === 'standard') {
+            base.ivs = member.ivs ?? fullIvs();
+            base.evs = member.evs ?? (member.spread ? evsFromSpread(member.spread) : emptySpread());
+        } else {
+            base.spread = member.spread ?? (member.evs ? spreadFromEvs(member.evs) : emptySpread());
+        }
+        return base;
+    });
+    return { ...payload, ruleset: to, members };
 }
 
 // ── 纯函数：序列化 / 大小 / 校验 ─────────────────────────

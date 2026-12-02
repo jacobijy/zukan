@@ -7,15 +7,21 @@
 import { describe, expect, it } from 'vitest';
 import {
     DEFAULT_NATURE,
+    DEFAULT_RULESET,
     LIMITS,
+    emptyMember,
     emptyPayload,
+    evsFromSpread,
+    fullIvs,
+    normalizeMember,
+    normalizePayload,
     payloadByteSize,
     serializePayload,
+    spreadFromEvs,
+    switchRuleset,
     utf8ByteLength,
     validateName,
     validateTeam,
-    normalizeMember,
-    normalizePayload,
     type TeamPayload,
 } from '@/services/teams/team-model';
 
@@ -57,10 +63,158 @@ describe('normalizeMember', () => {
         expect(normalizeMember({ species_id: 1, nature: 123 })!.nature).toBe(DEFAULT_NATURE);
     });
 
+    it('standard 规则：25 种性格都合法（含 4 个中性）', () => {
+        expect(normalizeMember({ species_id: 1, nature: 'hardy' }, 'standard')!.nature).toBe('hardy');
+        expect(normalizeMember({ species_id: 1, nature: 'docile' }, 'standard')!.nature).toBe('docile');
+        expect(normalizeMember({ species_id: 1, nature: 'bashful' }, 'standard')!.nature).toBe('bashful');
+        expect(normalizeMember({ species_id: 1, nature: 'quirky' }, 'standard')!.nature).toBe('quirky');
+        expect(normalizeMember({ species_id: 1, nature: 'nope' }, 'standard')!.nature).toBe(
+            DEFAULT_NATURE,
+        );
+    });
+
+    it('standard 规则：只输出 ivs/evs，不残留 spread', () => {
+        const m = normalizeMember(
+            {
+                species_id: 25,
+                spread: { hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 0 },
+                ivs: { hp: 31, atk: 40, def: -1, spa: 0, spd: 30, spe: 31 },
+                evs: { hp: 252, atk: 253, def: 2, spa: 0, spd: 0, spe: 0 },
+            },
+            'standard',
+        )!;
+        expect(m.spread).toBeUndefined();
+        expect(m.ivs).toEqual({ hp: 31, atk: 31, def: 0, spa: 0, spd: 30, spe: 31 });
+        // EV：252 保留、253→252、2 向下对齐到 0
+        expect(m.evs).toEqual({ hp: 252, atk: 252, def: 0, spa: 0, spd: 0, spe: 0 });
+    });
+
+    it('standard 规则：EV 总和压回 ≤510', () => {
+        const m = normalizeMember(
+            {
+                species_id: 1,
+                evs: { hp: 252, atk: 252, def: 252, spa: 252, spd: 0, spe: 0 },
+            },
+            'standard',
+        )!;
+        const total = Object.values(m.evs!).reduce((a, b) => a + b, 0);
+        expect(total).toBeLessThanOrEqual(510);
+        expect(total).toBeGreaterThan(500);
+    });
+
     it('未知字段透传，已知字段被归一值覆盖', () => {
         const m = normalizeMember({ species_id: 25, custom: 'keep', moves: ['x', 7] })!;
         expect((m as unknown as Record<string, unknown>).custom).toBe('keep');
         expect(m.moves).toEqual([7]);
+    });
+});
+
+describe('emptyMember / switchRuleset', () => {
+    it('emptyMember：champions 默认带 spread；standard 带满 IV / 零 EV', () => {
+        const champion = emptyMember(25);
+        expect(champion.spread).toEqual({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
+        expect(champion.ivs).toBeUndefined();
+
+        const standard = emptyMember(25, undefined, 'standard');
+        expect(standard.spread).toBeUndefined();
+        expect(standard.ivs).toEqual(fullIvs());
+        expect(standard.evs).toEqual({ hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 });
+    });
+
+    it('switchRuleset：目标规则无数据时按 Lv50 等效换算（EV÷8 → SP），公共字段与性格规则保留', () => {
+        const payload: TeamPayload = {
+            format: 'singles',
+            ruleset: 'standard',
+            members: [
+                {
+                    species_id: 6,
+                    form_id: 10094,
+                    ability_id: 65,
+                    item_id: 203,
+                    nature: 'hardy',
+                    moves: [44, 53],
+                    ivs: { hp: 30, atk: 31, def: 31, spa: 31, spd: 0, spe: 31 },
+                    evs: { hp: 252, atk: 252, def: 4, spa: 0, spd: 0, spe: 0 },
+                },
+            ],
+        };
+        const champion = switchRuleset(payload, 'champions');
+        expect(champion.ruleset).toBe('champions');
+        expect(champion.members[0]).toEqual({
+            species_id: 6,
+            form_id: 10094,
+            ability_id: 65,
+            item_id: 203,
+            nature: 'serious',
+            moves: [44, 53],
+            // 252 EV → 31 SP（Lv50 每 8 EV +1 能力）；4 EV → 0
+            spread: { hp: 31, atk: 31, def: 0, spa: 0, spd: 0, spe: 0 },
+        });
+
+        // 切回 standard：目标规则没有 ivs/evs → 从 SP 换算（SP×8），IV 按满 31
+        const standard = switchRuleset(champion, 'standard');
+        expect(standard.members[0].spread).toBeUndefined();
+        expect(standard.members[0].ivs).toEqual(fullIvs());
+        expect(standard.members[0].evs).toEqual({
+            hp: 248,
+            atk: 248,
+            def: 0,
+            spa: 0,
+            spd: 0,
+            spe: 0,
+        });
+        expect(standard.members[0].nature).toBe('serious');
+        expect(standard.members[0].moves).toEqual([44, 53]);
+    });
+
+    it('switchRuleset：目标规则已有加点数据时原样保留', () => {
+        const payload: TeamPayload = {
+            format: 'singles',
+            ruleset: 'champions',
+            members: [
+                {
+                    species_id: 25,
+                    nature: 'adamant',
+                    moves: [],
+                    spread: { hp: 30, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+                    ivs: { hp: 0, atk: 31, def: 31, spa: 31, spd: 31, spe: 31 },
+                    evs: { hp: 0, atk: 252, def: 0, spa: 0, spd: 0, spe: 252 },
+                },
+            ],
+        };
+        const standard = switchRuleset(payload, 'standard');
+        expect(standard.members[0].ivs).toEqual({
+            hp: 0,
+            atk: 31,
+            def: 31,
+            spa: 31,
+            spd: 31,
+            spe: 31,
+        });
+        expect(standard.members[0].evs).toEqual({
+            hp: 0,
+            atk: 252,
+            def: 0,
+            spa: 0,
+            spd: 0,
+            spe: 252,
+        });
+        expect(standard.members[0].spread).toBeUndefined();
+    });
+
+    it('evsFromSpread / spreadFromEvs：等效换算并按目标规则收边', () => {
+        const evs = evsFromSpread({ hp: 32, atk: 32, def: 2, spa: 0, spd: 0, spe: 0 });
+        expect(evs).toEqual({ hp: 252, atk: 252, def: 4, spa: 0, spd: 0, spe: 0 });
+        expect(Object.values(evs).reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(510);
+
+        expect(
+            spreadFromEvs({ hp: 252, atk: 248, def: 4, spa: 0, spd: 0, spe: 0 }),
+        ).toEqual({ hp: 31, atk: 31, def: 0, spa: 0, spd: 0, spe: 0 });
+    });
+
+    it('switchRuleset：规则相同直接返回原对象', () => {
+        const payload = emptyPayload('doubles', 'standard');
+        expect(switchRuleset(payload, 'standard')).toBe(payload);
     });
 });
 
@@ -84,6 +238,44 @@ describe('normalizePayload', () => {
         expect(normalizePayload({ format: 'doubles' }).format).toBe('doubles');
         expect(normalizePayload({ format: 'triples' }).format).toBe('singles');
         expect(normalizePayload({}).format).toBe('singles');
+    });
+
+    it('ruleset：standard 保留；非法 / 缺失 → 旧队伍按 champions', () => {
+        expect(normalizePayload({ ruleset: 'standard' }).ruleset).toBe('standard');
+        expect(normalizePayload({ ruleset: 'champions' }).ruleset).toBe('champions');
+        expect(normalizePayload({ ruleset: 'bogus' }).ruleset).toBe(DEFAULT_RULESET);
+        expect(normalizePayload({}).ruleset).toBe(DEFAULT_RULESET);
+        expect(emptyPayload().ruleset).toBe(DEFAULT_RULESET);
+    });
+
+    it('成员按 payload.ruleset 归一（standard 读 ivs/evs，champions 读 spread）', () => {
+        const standard = normalizePayload({
+            ruleset: 'standard',
+            members: [
+                {
+                    species_id: 25,
+                    nature: 'timid',
+                    spread: { hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 0 },
+                    ivs: { hp: 31, atk: 0, def: 31, spa: 31, spd: 31, spe: 31 },
+                    evs: { hp: 0, atk: 0, def: 4, spa: 252, spd: 0, spe: 252 },
+                },
+            ],
+        });
+        expect(standard.members[0].spread).toBeUndefined();
+        expect(standard.members[0].evs!.spa).toBe(252);
+
+        const champions = normalizePayload({
+            ruleset: 'champions',
+            members: [
+                {
+                    species_id: 25,
+                    ivs: { hp: 0, atk: 0, def: 0, spa: 0, spd: 0, spe: 0 },
+                    spread: { hp: 32, atk: 32, def: 0, spa: 0, spd: 0, spe: 0 },
+                },
+            ],
+        });
+        expect(champions.members[0].ivs).toBeUndefined();
+        expect(champions.members[0].spread!.hp).toBe(32);
     });
 
     it('members：7 个 → 留 6；null 成员被过滤', () => {
@@ -141,6 +333,8 @@ describe('validateTeam / payloadByteSize', () => {
         expect(v.ok).toBe(true);
         expect(v.trimmedName).toBe('冠军队');
         // 序列化结果为 JSON 字符串
-        expect(serializePayload(emptyPayload())).toBe('{"format":"singles","members":[]}');
+        expect(serializePayload(emptyPayload())).toBe(
+            '{"format":"singles","ruleset":"champions","members":[]}',
+        );
     });
 });

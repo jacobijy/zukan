@@ -210,6 +210,21 @@ type TemplatePayload = StandardTemplate | ChampionsTemplate;
   导航栏右槽「分享 + 编辑」；进编辑记录快照（复用既有 dirty 检查），「取消」还原回观察，
   保存成功（已有）回观察、新建保存后返回列表。新建（含分享码导入）直接进编辑模式。
 
+## 导入到队伍（同规则）
+
+队伍编辑页「从模板添加」可直接把个人模板变成队伍成员（`services/teams/template-import.ts`），
+只允许 `template.ruleset === team.ruleset`，不做 EV↔SP 换算。字段映射：
+
+| 模板 | 队伍成员 |
+|---|---|
+| `pokemon_id` | `species_id + form_id`（经 `pokemonStore.getById` / `services/pokemon.resolvePokemonIdentity` 拆形态） |
+| `nature`（PokeAPI id） | `nature`（slug，查 `NATURES`） |
+| `moves` | `moves`（拷贝） |
+| `item`（可为 null） | `item_id`（null → 缺省） |
+| `sp`（champions） | `spread` |
+| `ivs/evs`（standard） | `ivs/evs` |
+| —— | `ability_id` 留空（模板不存特性） |
+
 ## 分享码（导入 / 导出）
 
 模板支持与队伍同构的字符串分享：编辑页导航栏分享图标直接编码当前草稿 payload（未选宝可梦禁用，

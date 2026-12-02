@@ -1,11 +1,11 @@
 <template>
     <view class="calc-stepper">
-        <view class="calc-stepper__btn" @click="emit('update:modelValue', clamp(modelValue - 1))">−</view>
+        <view class="calc-stepper__btn" @click="emit('update:modelValue', clamp(modelValue - step))">−</view>
         <view class="calc-stepper__value--wrap">
             <text class="calc-stepper__label">{{ label }}</text>
             <text class="calc-stepper__value">{{ modelValue }}</text>
         </view>
-        <view class="calc-stepper__btn" @click="emit('update:modelValue', clamp(modelValue + 1))">+</view>
+        <view class="calc-stepper__btn" @click="emit('update:modelValue', clamp(modelValue + step))">+</view>
     </view>
 </template>
 
@@ -15,10 +15,13 @@ const props = withDefaults(defineProps<{
     min?: number;
     max?: number;
     label?: string;
+    /** 步进（EV 用 4，其余默认 1） */
+    step?: number;
 }>(), {
     min: 1,
     max: 100,
     label: 'Lv',
+    step: 1,
 });
 
 const emit = defineEmits<{

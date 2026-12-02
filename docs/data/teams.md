@@ -140,35 +140,56 @@
 
 ```ts
 type TeamFormat = 'singles' | 'doubles';
-interface TeamSpread { hp: number; atk: number; def: number; spa: number; spd: number; spe: number } // 各项 0..32
+type TeamRuleset = 'standard' | 'champions';   // standard 记 IV/EV，champions 记 SP
+interface TeamStats { hp: number; atk: number; def: number; spa: number; spd: number; spe: number }
 interface TeamMember {
   species_id: number;        // PokeAPI species / 全国图鉴 id（必填）
   form_id?: number;          // 具体形态；缺省 = 默认形态
   ability_id?: number;
   item_id?: number;
-  nature: string;            // Champions Stat Alignment slug（如 'adamant'，默认 'serious'）
+  nature: string;            // 性格 slug：champions 为 21 种 Stat Alignment，standard 为 25 种性格
   moves: number[];           // PokeAPI move id，去重保序，≤4
-  spread: TeamSpread;
+  spread?: TeamStats;        // champions：SP，各项 0..32
+  ivs?: TeamStats;           // standard：个体值，各项 0..31
+  evs?: TeamStats;           // standard：努力值，单项 0..252、总和 ≤510、按 4 对齐
 }
-interface TeamPayload { format: TeamFormat; members: TeamMember[] }  // members ≤6
+interface TeamPayload {
+  format: TeamFormat;
+  ruleset: TeamRuleset;      // 缺失 / 非法 → 'champions'（旧队伍兼容）
+  members: TeamMember[];     // ≤6
+}
 ```
 
 - 边界类型：`TeamSummary{id,name,created_at,updated_at}`；`Team` 多一个 `payload`（边界为
   `unknown`，由 store `normalizePayload` 落地）。
-- 纯函数在数据落地时做防御：成员 ≤6、招式去重 ≤4、SP 钳制 0..32、默认形态不写 `form_id`、
-  `nature` 非法回落 `serious`；**未知字段保留**（前向兼容更新版本客户端）。
-- 约束常量与本文「约束常量」一致，唯一定义处是 `team-model.ts` 的 `LIMITS`。
+- 纯函数在数据落地时做防御：成员 ≤6、招式去重 ≤4、默认形态不写 `form_id`、`nature` 按规则
+  校验（非法回落 `serious`）；champions 只归一 `spread`（各项 0..32），standard 只归一
+  `ivs/evs`（EV 按 4 对齐、总和压回 510）；**未知字段保留**（前向兼容更新版本客户端）。
+- **规则是队伍级**：一支队伍只属于一种 ruleset。切换规则（`switchRuleset`）保留宝可梦 /
+  形态 / 特性 / 道具 / 性格 / 招式；目标规则已有加点数据时原样保留，没有时按 **Lv50 能力值
+  等效**换算生成：Champions SP → 标准 EV 为 `SP × 8`（超出 252/510 按标准规则收边），
+  标准 EV → Champions SP 为 `floor(EV ÷ 8)`（IV 差异在 Champions 中无法表达，按满 31 处理）；
+  切到 champions 时 4 个非 Champions 中性性格回落 `serious`。
+- 旧队伍 / 旧客户端：没有 `ruleset` 的队伍按 champions 处理；旧客户端读到 standard 队伍时
+  会把 `ivs/evs/ruleset` 当未知字段保留、把 `spread` 归零，保存时不会破坏新字段。
+- 约束常量与本文「约束常量」一致，唯一定义处是 `team-model.ts` 的 `LIMITS`；IV/EV 上下限
+  复用 `pages/statcalc/statcalc-engine.ts` 的 `MAX_IV / MAX_EV_PER_STAT / MAX_EV_TOTAL`。
 
 ### 页面
 
 | 页面 | 路径 | 职责 |
 |---|---|---|
 | 我的队伍（列表） | `pages/teams/teams` | 未登录引导、新建 / 导入分享码、摘要列表、导航栏「编辑」多选批量删除 |
-| 编辑队伍（组队器） | `pages/teams/team-edit` | 双模式：观察（只读 `MemberReadonlyCard`）默认、编辑（快照 + 取消/保存）；队名 + 赛制、成员卡、添加成员、导航栏分享导出 |
+| 编辑队伍（组队器） | `pages/teams/team-edit` | 双模式：观察（只读 `MemberReadonlyCard`）默认、编辑（快照 + 取消/保存）；队名 + 赛制 + 规则、成员卡、添加成员 / 从模板添加、导航栏分享导出 |
 | 入口 | `pages/features/features.vue` | 功能页签列表（对战模拟器之后） |
 
 - 写操作前统一 `confirmLogin()`（见 [../security/auth-session.md](../security/auth-session.md)）：
   未登录先「是否去登录」确认、再开登录层；确认取消或登录层关闭（`LoginDismissedError`）静默中止。
   两个页面各自挂一份 `LoginModal`。
 - 每个成员可「套用对战热门配置」：经 `link` 反查 meta slug → 取该赛制主流配置（rank1）反查 id。
-  约 263 slug 之外的物种无此数据，按钮降级提示。数据流见 [battle-usage.md](battle-usage.md)。
+  约 263 slug 之外的物种无此数据，按钮降级提示；该按钮仅在 champions 队伍显示（meta 是 SP 口径）。
+  数据流见 [battle-usage.md](battle-usage.md)。
+- 编辑页「从模板添加」：打开个人模板浮层（云端 + 本地草稿），只允许导入**与队伍同 ruleset**
+  的模板；转换纯函数在 `src/services/teams/template-import.ts`（`pokemon_id` → `species_id+
+  form_id`、nature id → slug、item null → 缺省、模板无特性故 `ability_id` 留空）。字段映射权威见
+  [templates.md](templates.md)；不同规则不做 EV↔SP 换算，置灰提示。

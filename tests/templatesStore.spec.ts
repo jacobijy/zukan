@@ -479,3 +479,53 @@ describe('列表缩略图预取', () => {
         expect(store.previews).toEqual({});
     });
 });
+
+describe('resolvePayload（跨栏目读取单条模板）', () => {
+    it('本地草稿：直接返回克隆，不改当前编辑态', async () => {
+        const store = newStore();
+        store.beginCreate('草稿');
+        store.replacePayload(payload());
+        store.saveDraft();
+        const id = store.currentId!;
+        store.currentId = 'other';
+        store.draftName = '另一个';
+
+        const got = await store.resolvePayload(id);
+        expect(got).toEqual(payload());
+        expect(got).not.toBe(store.drafts[0].payload);
+        expect(store.currentId).toBe('other');
+        expect(store.draftName).toBe('另一个');
+        expect(ctrl.get).not.toHaveBeenCalled();
+    });
+
+    it('云端已缓存 preview：不再请求', async () => {
+        const store = newStore();
+        store.cloudSummaries = [summary('srv-1')];
+        store.previews = { 'srv-1': payload() };
+
+        const got = await store.resolvePayload('srv-1');
+        expect(got).toEqual(payload());
+        expect(ctrl.get).not.toHaveBeenCalled();
+    });
+
+    it('云端未缓存：GET 详情、归一后写回 preview', async () => {
+        const store = newStore();
+        store.cloudSummaries = [summary('srv-1')];
+        ctrl.get = vi.fn().mockResolvedValue(full('srv-1', '云端'));
+
+        const got = await store.resolvePayload('srv-1');
+        expect(got).toEqual(payload());
+        expect(ctrl.get).toHaveBeenCalledWith('srv-1');
+        expect(store.previews['srv-1']).toEqual(payload());
+    });
+
+    it('云端 404：摘除记录并返回 null', async () => {
+        const store = newStore();
+        store.cloudSummaries = [summary('srv-1')];
+        ctrl.get = vi.fn().mockRejectedValue(new RestRequestError('x', 404, { code: 'NOT_FOUND' }));
+
+        const got = await store.resolvePayload('srv-1');
+        expect(got).toBeNull();
+        expect(store.records).toEqual([]);
+    });
+});

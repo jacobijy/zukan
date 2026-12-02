@@ -26,7 +26,9 @@
 名称/形态/特性/道具/性格/招式/SP），导航栏右槽「分享 + 编辑」；进编辑记录快照，
 「取消」还原并回观察（dirty 先确认），保存成功回观察。**新建（含分享码导入）直接进
 编辑模式**，无观察态。编辑模式导航栏左槽「取消」、右槽「保存」，顶部队名输入 +
-`FormatSwitch`（赛制）；成员卡列表 + 添加位。
+`FormatSwitch`（赛制）+ `RulesetSwitch`（规则：标准 IV/EV / Champions SP）；成员卡列表 +
+「添加成员」/「从模板添加」两个入口。切换规则**不弹确认**：目标规则已有加点时原样保留，
+没有时按 Lv50 能力值等效换算（SP×8 → EV、EV÷8 → SP），宝可梦/性格/招式/道具保留。
 
 成员卡 `teams/MemberCard.vue`（折叠头 → 展开内联编辑，状态自持）：
 
@@ -35,10 +37,14 @@
 | 物种（含形态） | 全屏覆盖层 `teams/MemberPicker.vue`：SearchBar + `VirtualList`，多形态先选物种再选形态 |
 | 特性 | `OptionSheet` single，选项 = 该形态 ability1/2 + 隐藏（标注「隐藏特性」） |
 | 道具 | `OptionSheet` single，全量道具（搜索，含「无」） |
-| 性格 | `OptionSheet` single，21 种 Champions Stat Alignment（副行 `↑up ↓down`） |
+| 性格 | `OptionSheet` single，champions 21 种 Stat Alignment / standard 25 种性格（副行 `↑up ↓down`） |
 | 招式 | `OptionSheet` multi（`max=4`，搜索；已选 `SelectedMoveChip` 可移除） |
-| SP 加点 | `teams/SpreadEditor.vue`：六维 LevelStepper（0..32）+ 合计 |
-| 一键填充 | 「套用对战热门配置」→ meta rank1 配置反查 id；无统计则降级提示 |
+| 加点 | champions：`teams/SpreadEditor.vue`（六维 SP 0..32）；standard：`teams/StandardSpreadEditor.vue`（六维 IV 0..31 + EV 0..252，EV 合计 ≤510） |
+| 一键填充 | champions：「套用对战热门配置」→ meta rank1 配置反查 id；无统计则降级提示。standard 不显示（meta 为 SP 口径） |
+
+「从模板添加」（`teams/TemplateImportSheet.vue`）：列出云端模板 + 本地草稿，显示规则标签；
+只允许当前队伍 ruleset 的模板，异规则置灰/提示。选中后经
+`services/teams/template-import.ts` 转换为成员追加，不进入模板编辑态。
 
 ## 3. 分享与导入（队伍 / 模板同构）
 

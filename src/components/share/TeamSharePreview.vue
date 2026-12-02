@@ -23,6 +23,8 @@
             {{ interp('teams.memberCount', { count: payload.members.length }) }}
             ·
             {{ payload.format === 'doubles' ? t('teams.formatDoubles') : t('teams.formatSingles') }}
+            ·
+            {{ payload.ruleset === 'standard' ? t('templates.rulesetStandard') : t('templates.rulesetChampions') }}
         </text>
     </view>
 </template>
