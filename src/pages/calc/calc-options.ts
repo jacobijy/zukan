@@ -152,20 +152,31 @@ export interface ItemOption {
     id: string;
     label: string;
     mod: number;
+    /** 仅对该类别的招式生效；缺省 = 不分类别（对物理/特殊都生效） */
+    onlyCategory?: 'physical' | 'special';
 }
+
+// 官方规则：讲究头带/力量头带只加物理攻击，讲究眼镜/智慧眼镜只加特攻，
+// 讲究围巾只加速度不加伤害（mod 100）。类别约束在 getItemMod 处按招式类别折算。
 export const ITEM_OPTIONS: ItemOption[] = [
     { id: 'none', label: '无', mod: 100 },
     { id: 'lifeorb', label: '生命宝珠', mod: 130 },
-    { id: 'choiceband', label: '讲究头带', mod: 150 },
-    { id: 'choicespecs', label: '讲究眼镜', mod: 150 },
-    { id: 'choicescarf', label: '讲究围巾', mod: 150 },
+    { id: 'choiceband', label: '讲究头带', mod: 150, onlyCategory: 'physical' },
+    { id: 'choicespecs', label: '讲究眼镜', mod: 150, onlyCategory: 'special' },
+    { id: 'choicescarf', label: '讲究围巾', mod: 100 },
     { id: 'experthand', label: '达人带', mod: 120 },
-    { id: 'muscleband', label: '力量头带', mod: 110 },
-    { id: 'wiseglasses', label: '智慧眼镜', mod: 110 },
+    { id: 'muscleband', label: '力量头带', mod: 110, onlyCategory: 'physical' },
+    { id: 'wiseglasses', label: '智慧眼镜', mod: 110, onlyCategory: 'special' },
     { id: 'typeboost', label: '木炭/水滴等', mod: 120 },
 ];
 
-export const getItemMod = (id: string): number => ITEM_OPTIONS.find((i) => i.id === id)?.mod ?? 100;
+/** 道具伤害倍率：onlyCategory 与招式类别不符时按未持有该增伤处理（100 = 1x） */
+export const getItemMod = (id: string, category?: 'physical' | 'special'): number => {
+    const item = ITEM_OPTIONS.find((i) => i.id === id);
+    if (!item) return 100;
+    if (item.onlyCategory && category && item.onlyCategory !== category) return 100;
+    return item.mod;
+};
 export const getItemLabel = (id: string): string => ITEM_OPTIONS.find((i) => i.id === id)?.label ?? '无';
 
 // ─── 防御方道具 ─────────────────────────────────────────

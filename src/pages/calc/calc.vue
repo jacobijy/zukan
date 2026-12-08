@@ -476,7 +476,7 @@ const doCalculate = async () => {
         const hp = calcStat('hp', getBaseStat(defenderPokemon.value.stats, 'hp'), defenderLevel.value, 31, 0);
 
         // 光墙/反射壁: 折叠进 itemMod
-        let itemMod = getItemMod(attackerItemId.value);
+        let itemMod = getItemMod(attackerItemId.value, selectedMove.value?.category);
         if (reflectScreen.value === 'reflect' && selectedMove.value.category === 'physical')
             itemMod = Math.round((itemMod * 50) / 100);
         if (reflectScreen.value === 'lightscreen' && selectedMove.value.category === 'special')

@@ -237,6 +237,24 @@ describe('expectedFactors', () => {
         expect(expectedFactors(move(), scenario({ itemMod: 130 })).item).toBe(1.3);
         expect(expectedFactors(move(), scenario({ itemMod: 150 })).item).toBe(1.5);
     });
+
+    it('道具场景按招式类别展开：不符类别的道具折叠为 100（不触发）', () => {
+        // 场景轴：物理招式上 specs/围巾折 100，特殊招式上 band/围巾折 100
+        const phys = move({ category: 'physical' });
+        const spec = move({ category: 'special' });
+        const physScen = Object.fromEntries(buildScenariosForMove(phys).map((s) => [s.id, s]));
+        const specScen = Object.fromEntries(buildScenariosForMove(spec).map((s) => [s.id, s]));
+        expect(physScen['item-choicespecs']!.itemMod).toBe(100);
+        expect(specScen['item-choiceband']!.itemMod).toBe(100);
+        expect(physScen['item-choiceband']!.itemMod).toBe(150);
+        expect(specScen['item-choicespecs']!.itemMod).toBe(150);
+        // 讲究围巾不增伤（mod 100）
+        expect(physScen['item-choicescarf']!.itemMod).toBe(100);
+        expect(specScen['item-choicescarf']!.itemMod).toBe(100);
+        // 力量头带只加物理 / 智慧眼镜只加特殊
+        expect(specScen['item-muscleband']!.itemMod).toBe(100);
+        expect(physScen['item-wiseglasses']!.itemMod).toBe(100);
+    });
 });
 
 describe('evaluateRow', () => {

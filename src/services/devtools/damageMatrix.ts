@@ -14,7 +14,7 @@
 import { TypeChart } from '@/core/data/typechart';
 import { damageEngineCategory } from '@/constants/moveCategory';
 import { typeStrs } from '@/constants/pokemonTypes';
-import { ITEM_OPTIONS } from '@/pages/calc/calc-options';
+import { ITEM_OPTIONS, getItemMod } from '@/pages/calc/calc-options';
 import type { MoveListRow } from '@/services/pokemon/archive';
 
 // ─── 常量 ─────────────────────────────────────────────
@@ -337,7 +337,8 @@ export function buildScenariosForMove(move: MatrixMove, typeMatrixOnly = false):
             id: `item-${item.id}`,
             group: 'item',
             label: item.label,
-            itemMod: item.mod,
+            // 类别道具与招式不符时 getItemMod 按 100 展开成「不触发」场景
+            itemMod: getItemMod(item.id, move.category),
         });
     }
 
