@@ -25,8 +25,12 @@
 - dev 下 FB bundle 的两层缓存与图片密文持久化默认全部 no-op（进程内 Map），详见
   [resource-cache.md「dev 下的两层缓存都不跨刷新」](./resource-cache.md)。
 - 版本前缀来自资产域 `<ASSET_BASE>/data/current.json` 的 `release`（`assetRelease.ts`），
-  FB bundle 与 sprite / 道具 / 对战图标密文共用同一前缀（`fb:<release>`、`sprite:<release>` 等），
+  FB bundle 与 sprite / 道具密文共用同一前缀（`fb:<release>`、`sprite:<release>` 等），
   release 变化时一起失效。`dek_version` 只用于解密校验，不参与路径或缓存 key。
+- **对战图标按 `season` 版本化，不跟随 `release`**：URL 为
+  `${ASSET_BASE}/battle/icons/<season>/...`，本地缓存 root 为 `battle-img:s<season>:`；
+  release 变化不清对战图标，换季才清。对战明文 JSON 同理，以 `/battle/` 下的
+  `meta.season`/`dataVersion` 为准。
 - **C1-A 内容 hash 清单（`sprites.json`）已退役**：release 本身就承担整包失效，
   清单不再参与 URL 与缓存 key。历史设计见
   [sprite-invalidation-c1.md](./sprite-invalidation-c1.md)（已标注退役）。

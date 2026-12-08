@@ -10,7 +10,10 @@
 ## 总览
 
 - 数据前缀：**`/battle/`**（明文 JSON，公开、CDN 回源，短缓存）。
-- 图标前缀：**`/data/<release>/battle/${season}/icons/`**（ZKDX 密文、immutable，DEK 公开、匿名可获取）。
+- 图标前缀：**`/battle/icons/${season}/`**（ZKDX 密文、1 小时缓存，DEK 公开、匿名可获取）。
+
+> 2026-12 起对战图标从 `/data/<release>/battle/<season>/icons/` 迁到 `/battle/icons/<season>/`：
+> 赛季即版本，换季不再需要新的数据 release。旧路径在弃用窗口内由资产域重写兼容。
 - 精灵标识：**Showdown 风格 slug**（`salamence`、`ninetales-alola`），不是数字 id。
 - 对战格式：`Singles`（单打）/ `Doubles`（双打）。
 - 多语言：9 种（`en, zh-Hans, zh-Hant, ja, de, fr, es, it, ko`）。
@@ -190,7 +193,7 @@ GET /battle/p/<Singles|Doubles>/<slug>.json
 来自 `meta.json`（当前 `M6`），密文前缀：
 
 ```
-/data/<release>/battle/${season}/icons/...
+/battle/icons/${season}/...
 ```
 
 | 类别 | 密文路径（相对 icons） | 文件名键 | 尺寸 | 数量 |
@@ -207,7 +210,7 @@ GET /battle/p/<Singles|Doubles>/<slug>.json
 
 ```
 1. 取 DEK：getKey()  →  GET /api/v1/zukan/key（公开，匿名可访问，见 ../security/auth-session.md）
-2. 拉密文：GET /data/<release>/battle/${season}/icons/<类别>/<键>.bin
+2. 拉密文：GET /battle/icons/${season}/<类别>/<键>.bin
 3. 解密：  decryptZukan(bytes, dek)   →  明文 PNG 字节
 4. 显示：  URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))  →  <image :src>
 ```
@@ -226,9 +229,9 @@ GET /battle/p/<Singles|Doubles>/<slug>.json
 
 ```
 rows item.name "Garchompite Z"
-  → /data/<release>/battle/M6/icons/items/Garchompite%20Z.bin
+  → /battle/icons/M6/items/Garchompite%20Z.bin
 rows item.name "Choice Scarf"
-  → /data/<release>/battle/M6/icons/items/Choice%20Scarf.bin
+  → /battle/icons/M6/items/Choice%20Scarf.bin
 ```
 
 图标只覆盖对战中实际被持有的 159 个道具；`i18n/items.json` 多 7 个 0 出场键（基础树果 /
@@ -272,7 +275,7 @@ rows item.name "Choice Scarf"
 
 | 资源 | 建议 |
 |---|---|
-| 图标 `icons/{pokemon,types,items}/*.bin` | `immutable`（赛季路径版本化，更新换 URL，旧图自动失效） |
+| 图标 `icons/{pokemon,types,items}/*.bin` | `max-age=3600`（赛季即版本；赛季内更新由短缓存兜底） |
 | `meta.json` | 短缓存（如数分钟）或 `no-cache`，用它探新版本 |
 | `leaderboard.json` / `link.json` / `i18n/*` | 短缓存（数十分钟）；按 `meta.dataVersion` 主动失效 |
 | `p/<格式>/<slug>` | 可较长，但用 `dataVersion` 作版本键失效 |

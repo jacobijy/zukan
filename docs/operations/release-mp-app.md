@@ -28,7 +28,7 @@
 |---|---|---|
 | **安装包内** | 业务代码、wasm、图标字体、样式、内置兜底 JSON（见 §4.2 / §5.2） | 前端构建机 |
 | **资产域** `VITE_ASSET_BASE_URL` | `/data/current.json`、`/data/<release>/**`（加密 bundle / 精灵图 / 道具 / 对战图标）、`/app/img/**`、`/battle/**` | 图片由前端 rsync；其余由后端发布 |
-| **主域** `VITE_API_BASE_URL` | `/api/v1/**`、`/assets/config/**`（入口卡片布局） | 后端 |
+| **主域** `VITE_API_BASE_URL` | `/api/v1/**`、`/assets/config/**`（入口卡片布局） | 接口由后端负责；入口布局每次发布从前端包内 JSON 同步一份到后端（§3.3） |
 
 **发布顺序固定为：资源 → 客户端包。**
 
@@ -68,7 +68,7 @@ VITE_ASSET_BASE_URL=https://assets.zukan.example.com
   地址拼成设备访问不到的地址，`<image>` 全部 404。
 - **必须 HTTPS**：小程序合法域名只接受 HTTPS；iOS ATS 默认也只放行 HTTPS。
 - 资产域要返回 CORS 头（H5 与 `.bin` 下载需要，小程序 / App 的 `uni.request` 同样受
-  跨域约束）。nginx 配置见 [deployment-h5.md §5.1](deployment-h5.md)。
+  跨域约束）。nginx 配置见 [deployment-h5.md §5](deployment-h5.md)。
 - 变量是**构建期字面量替换**，不存在「改服务器上的配置文件就切换环境」；换域名只能重建。
 
 ### 2.2 版本号
@@ -138,11 +138,43 @@ rsync -a --delete cdn-img/  server:/srv/zukan/app-img/
 
 ### 3.3 主域入口布局：`/assets/config/**`
 
-功能 / 资料页的入口卡片由服务器 JSON 驱动，改布局**不需要发客户端**：
+功能 / 资料页的入口卡片由服务器 JSON 驱动。程序包里内置了一份
+`src/static/config/entry-layout.json` 作为首屏 / 离线兜底，**每次前端发布都要把它
+同步一份到后端**（后端 `assets/public/config/`），避免包内布局与远端漂移。
 
-1. 更新后端 `assets/public/config/entry-layout.json`（分区结构 + `version`）；
-2. 同步 bump `entry-layout.version.json` 的 `version`（两份必须一致，格式 `x.xxxx`）；
-3. 客户端下次启动探测到版本不同才下载；拉取失败沿用包内 / 缓存旧布局。
+同步命令（版本文件由包内 JSON 派生，不手抄）：
+
+```bash
+# 1) 版本文件只含 version，直接由内置布局生成
+jq '{version}' src/static/config/entry-layout.json > /tmp/entry-layout.version.json
+
+# 2) 两份一起上传到后端公开配置目录（路径按后端实际部署替换）
+scp src/static/config/entry-layout.json /tmp/entry-layout.version.json \
+    server:/srv/zukan-server/assets/public/config/
+# 或
+rsync -a src/static/config/entry-layout.json /tmp/entry-layout.version.json \
+    server:/srv/zukan-server/assets/public/config/
+```
+
+规则：
+
+1. 两份文件的 `version` 必须一致，格式 `x.xxxx`（如 `1.0001`）。
+2. 包内布局有改动时，先 bump `src/static/config/entry-layout.json` 的 `version`，
+   再按上面命令同步——版本不涨，远端不会覆盖客户端已有的（同版本视为一致）。
+3. **服务器上热改过布局的，发布前先把改动回流到仓库这份 JSON**，否则同步会用包内
+   旧内容覆盖服务器。
+4. 发布后只想改布局、不发客户端时：在服务器上改内容并把两份 `version` 一起 bump
+   （客户端探测到更高版本才下载）。
+5. 客户端逻辑是**本地优先**：远端版本不高于本地时用本地；拉取失败沿用包内 / 缓存
+   旧布局，不影响页面打开。
+
+验收：
+
+```bash
+curl -fsS https://zukan.example.com/assets/config/entry-layout.version.json
+# 与包内 version 一致；再抽查完整布局
+curl -fsS https://zukan.example.com/assets/config/entry-layout.json | jq '.version'
+```
 
 ### 3.4 资源发布验收
 
@@ -371,6 +403,7 @@ cd dist/build/app && zip -r /tmp/${APPID}.wgt .   # 压内容，不含外层目�
 - [ ] `cdn-img/` 完整，rsync 到资产域 `/app/img/` 完成
 - [ ] `/data/current.json` 指向目标 release，`fb/gen-1.bin` 首四字节为 `ZKDX`
 - [ ] 手机直连资产域图片可达；主域 `/api/v1/zukan/key` 正常
+- [ ] 包内 `entry-layout.json` 已同步到后端 `assets/public/config/`，版本文件由它生成、两份 `version` 一致
 - [ ] 入口布局如需调整，两份 JSON 的 `version` 已同步 bump
 
 **微信小程序**

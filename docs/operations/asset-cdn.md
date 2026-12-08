@@ -9,6 +9,10 @@
 >
 > 本文是前端侧要落地的完整清单，按本文即可实现，不需要阅读后端代码。
 > 本文只描述目标契约与改动点，不含最终代码。
+>
+> **2026-12 更新（对战图标解耦）**：对战加密图标已从
+> `/data/<release>/battle/<season>/icons/**` 迁到 `/battle/icons/<season>/**`；
+> `release` 不再包含 `battle/`。旧路径在弃用窗口内由资产域重写兼容，新代码请直接用赛季路径。
 
 ---
 
@@ -21,13 +25,15 @@ https://assets.<domain>/                     ← 资产域（生产）
 │
 ├─ data/current.json         max-age=60      版本指针
 ├─ data/<release>/**         immutable 1y    后端加密产物（快照）
-├─ app/img/**                max-age=3600    前端图片（原地更新）
-└─ battle/**                 max-age=300     对战明文
+├─ app/img/**                max-age=3600    前端图片（current → versions/<hash>）
+├─ battle/**                 max-age=300     对战明文（current → snapshots/<id>）
+└─ battle/icons/<season>/**  max-age=3600    对战加密图标（season 即版本）
 ```
 
 | 资源 | 新地址 | 旧地址 | 缓存 |
 |---|---|---|---|
-| FB bundle / 精灵图 / 道具徽章 / 属性图标 / 对战加密图标 | `/data/<release>/fb/...`、`/data/<release>/pokemon/...` 等 | `/assets/encrypted/...` | immutable 1 年 |
+| FB bundle / 精灵图 / 道具徽章 / 属性图标 | `/data/<release>/fb/...`、`/data/<release>/pokemon/...` 等 | `/assets/encrypted/...` | immutable 1 年 |
+| 对战加密图标 | `/battle/icons/<season>/{pokemon,types,items}/...` | `/data/<release>/battle/<season>/icons/...`（兼容重写） | 1 小时 |
 | 精灵 hash 清单 `sprites.json` | **已退役**（不再请求；release 承担整包失效） | `/assets/encrypted/sprites.json`（no-cache） | — |
 | 前端图片 | `/app/img/**` | 包内 `/static/img/**` | 1 小时 |
 | 对战明文 JSON | `/battle/**` | `/assets/battle/**` | 5 分钟 |
@@ -40,7 +46,8 @@ https://assets.<domain>/                     ← 资产域（生产）
 
 三条不可混淆的语义：
 
-1. **`release` 是数据版本**：决定远端路径前缀，也决定客户端本地缓存前缀。
+1. **`release` 是图鉴数据版本**：决定 FB bundle / 精灵图 / 道具的远端路径前缀与本地缓存前缀；
+   对战数据不使用它——明文用对战快照，加密图标用 `season`。
 2. **`dek_version` 只用于解密**：密文 version 字节与密钥版本要对上；不得用它拼 URL 或选缓存。
 3. **不存在逐请求签名**：`CdnToken.sign/t` 不启用（后端不会下发），`buildCdnUrl` 的签名分支不再需要。
 
@@ -85,7 +92,7 @@ remoteDataUrl('<rel>') → `${ASSET_BASE}/data/${release}/<rel>`
 |---|---|
 | `src/services/resources/resourceManager.ts:224-290` | 9 条 bundle 路径（gen / moves / pokemon_moves / moves_data / i18n names+flavor / evolution） |
 | `src/services/resources/imageKind.ts:49,58` | `pokemon/{id}/{variant}.bin`、`items/{id}.bin` |
-| `src/services/resources/battleImage.ts:40` | `battle/${season}/icons/{id}.bin` |
+| `src/services/resources/battleImage.ts:40` | 改为 `${ASSET_BASE}/battle/icons/${season}/...`；**不再拼接 release** |
 | `src/services/resources/imageManifest.ts:26` | `MANIFEST_URL` 改为 release 下的 `sprites.json` |
 
 URL 拼接层：
