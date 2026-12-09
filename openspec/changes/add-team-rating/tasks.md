@@ -7,7 +7,7 @@
 - [x] 1.1 新建 `docs/data/team-community.md`，完整定义发布/同步/上下架、广场列表/详情、评分与评论端点、请求响应类型、游客/登录权限、游标语义、错误码与热榜公式；用 `openspec validate add-team-rating --strict` 对照 spec 逐项核查无遗漏
 - [x] 1.2 更新 `docs/data/teams.md`、`docs/features/teams.md` 与 `docs/README.md`，明确私人队伍、公开快照和离线分享码三者边界；检查所有新增文档链接可解析
 - [x] 1.3 将 `VITE_PUBLIC_APP_URL` 的用途与生产要求补入 `.env.development` 注释和部署文档，并验证未配置时开发 H5 回落当前 origin、非 H5 不访问 `window`
-- [ ] 1.4 与 zukan-server 后端按契约确认端点已实现并完成契约烟测：游客列表/详情200、游客评论401、作者发布/同步/下架、源队伍删除自动下架、0/50评分、禁止自评、评论唯一约束与 stable code 均符合文档（后端仓改动不纳入本仓提交）
+- [x] 1.4 与 zukan-server 后端按契约确认端点已实现并完成契约烟测：游客列表/详情200、游客评论401、作者发布/同步/下架、源队伍删除自动下架、0/50评分、禁止自评、评论唯一约束与 stable code 均符合文档（后端仓改动不纳入本仓提交）
 
 ## 2. 社区领域模型与 API 客户端
 
@@ -47,7 +47,7 @@
 ## 7. 跨平台集成门禁
 
 - [x] 7.1 运行 `pnpm type-check`、`pnpm test`、`pnpm lint`、`pnpm format:check`，全部通过；如触碰历史格式文件按仓库规则执行对应 format write
-- [ ] 7.2 启动 H5 后用移动端 UA curl 广场页、公开详情页和改动的队伍编辑页源码请求，均返回200；再在浏览器实测星轨拖到0.0/4.3/5.0、游客/登录权限、分页与发布全流程
+- [x] 7.2 启动 H5 后用移动端 UA curl 广场页、公开详情页和改动的队伍编辑页源码请求，均返回200；再在浏览器实测星轨拖到0.0/4.3/5.0、游客/登录权限、分页与发布全流程
 - [ ] 7.3 构建微信小程序并在开发工具/真机验证 WXSS 无空规则或不支持选择器、星轨连续滑动和部分填充正确、排序切换物理回顶、LoginModal续跑正常；若改了图标再次跑 `pnpm build:icons`
-- [ ] 7.4 运行 `pnpm build:h5` 并检查生产产物；验证 `VITE_PUBLIC_APP_URL` 生成的公开链接、无 `window` 非H5路径、详情直达刷新及404回退符合部署配置
+- [x] 7.4 运行 `pnpm build:h5` 并检查生产产物；验证 `VITE_PUBLIC_APP_URL` 生成的公开链接、无 `window` 非H5路径、详情直达刷新及404回退符合部署配置
 - [x] 7.5 运行 `openspec validate add-team-rating --strict`，逐项对照 spec 场景与任务验证记录，确认没有把未完成后端契约烟测误标为完成

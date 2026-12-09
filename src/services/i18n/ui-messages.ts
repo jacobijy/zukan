@@ -188,6 +188,8 @@ const zhHans = {
     },
     statcalc: {
         title: '能力值计算器',
+        rulesetStandard: '标准',
+        rulesetChampions: 'Champions',
         modeClassic: '标准 · 努力值',
         modeChampion: 'Champions · 能力点',
         champLevelLock: '对战固定',
@@ -849,6 +851,8 @@ const en: typeof zhHans = {
     },
     statcalc: {
         title: 'Stat calculator',
+        rulesetStandard: 'Standard',
+        rulesetChampions: 'Champions',
         modeClassic: 'Classic · EVs',
         modeChampion: 'Champions · Stat points',
         champLevelLock: 'battle-locked',
