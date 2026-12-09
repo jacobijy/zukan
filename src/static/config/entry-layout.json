@@ -1,10 +1,10 @@
 {
-    "version": "1.0001",
+    "version": "1.0002",
     "features": [
         {
             "key": "tools",
             "labelKey": "features.sectionTools",
-            "rows": ["calc", "statcalc", "simulate", "teams", "templates", "stats", "news"]
+            "rows": ["calc", "statcalc", "simulate", "teams", "teamCommunity", "templates", "stats", "news"]
         }
     ],
     "data": [

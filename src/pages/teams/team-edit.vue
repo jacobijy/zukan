@@ -44,6 +44,19 @@
                     <text class="team-ro-count">{{ interp('teams.memberCount', { count: payload.members.length }) }}</text>
                 </view>
 
+                <PublicationActions
+                    v-if="store.currentId"
+                    :state="pubState"
+                    :loading="pubLoading"
+                    :error="pubError"
+                    :publishable="payload.members.length > 0"
+                    @publish="onPublish"
+                    @sync="onSync"
+                    @unpublish="onUnpublish"
+                    @view="onViewPublic"
+                    @retry="onReloadPublication"
+                />
+
                 <MemberReadonlyCard v-for="(member, i) in payload.members" :key="i" :member="member" :ruleset="payload.ruleset" />
 
                 <view v-if="payload.members.length === 0" class="team-ro-empty">
@@ -154,10 +167,13 @@ import MemberReadonlyCard from '@/components/teams/MemberReadonlyCard.vue';
 import TemplateImportSheet from '@/components/teams/TemplateImportSheet.vue';
 import ShareExportDialog from '@/components/share/ShareExportDialog.vue';
 import TeamSharePreview from '@/components/share/TeamSharePreview.vue';
+import PublicationActions from '@/components/community/PublicationActions.vue';
 import { useTeamsStore, type SaveOutcome } from '@/store/teams';
 import { useTemplatesStore } from '@/store/templates';
+import { useTeamCommunityStore } from '@/store/teamCommunity';
 import { authGate } from '@/services/session/authGate';
 import { encodeShareCode } from '@/services/share/share-code';
+import { publicTeamRoute } from '@/services/share/public-team-link';
 import { glyph } from '@/components/icon/glyphs';
 import {
     LIMITS,
@@ -176,6 +192,7 @@ const MAX_MEMBERS = LIMITS.maxMembers;
 const { t } = useI18n();
 const store = useTeamsStore();
 const templatesStore = useTemplatesStore();
+const communityStore = useTeamCommunityStore();
 
 const isNew = computed(() => store.currentId === null);
 const payload = computed<TeamPayload>(() => store.draftPayload);
@@ -233,6 +250,7 @@ onLoad(async (options) => {
             return;
         }
         mode.value = 'view';
+        void communityStore.loadPublication(options.id);
         return;
     }
     // 无 id = 新建（teams 列表已 beginCreate，这里幂等兜底）
@@ -362,6 +380,49 @@ function invalidText(reason: 'name-required' | 'name-too-long' | 'payload-too-la
     return t('teams.errorPayloadTooLarge');
 }
 
+// ── 发布到队伍广场（观察模式状态条） ──
+const pubState = computed(() =>
+    store.currentId ? (communityStore.publications[store.currentId] ?? null) : null,
+);
+const pubLoading = computed(() =>
+    store.currentId ? !!communityStore.publicationLoading[store.currentId] : false,
+);
+const pubError = computed(() => (store.currentId ? !!communityStore.publicationError[store.currentId] : false));
+
+function onReloadPublication(): void {
+    if (store.currentId) void communityStore.loadPublication(store.currentId, true);
+}
+
+async function onPublish(): Promise<void> {
+    const id = store.currentId;
+    if (!id) return;
+    const out = await communityStore.publish(id);
+    if (out.status === 'ok') uni.showToast({ title: t('community.published'), icon: 'none' });
+    else if (out.status === 'error') uni.showToast({ title: t('teams.errorGeneric'), icon: 'none' });
+}
+
+async function onSync(): Promise<void> {
+    const id = store.currentId;
+    if (!id) return;
+    const out = await communityStore.syncPublication(id);
+    if (out.status === 'ok') uni.showToast({ title: t('community.syncDone'), icon: 'none' });
+    else if (out.status === 'error') uni.showToast({ title: t('teams.errorGeneric'), icon: 'none' });
+}
+
+async function onUnpublish(): Promise<void> {
+    const id = store.currentId;
+    if (!id) return;
+    const out = await communityStore.unpublish(id);
+    if (out.status === 'ok') uni.showToast({ title: t('community.unpublishDone'), icon: 'none' });
+    else if (out.status === 'error') uni.showToast({ title: t('teams.errorGeneric'), icon: 'none' });
+}
+
+function onViewPublic(): void {
+    const id = pubState.value?.id;
+    if (!id) return;
+    uni.navigateTo({ url: publicTeamRoute(id) });
+}
+
 // ── LoginModal：保存触发 requireLogin 时显示；成功 → 结算 → store.save 继续 ──
 const showLogin = computed({
     get: () => authGate.visible.value,
@@ -373,6 +434,7 @@ function onLoginSuccess(): void {
     authGate.notifySuccess();
     // 「从模板添加」浮层开着时，登录后补拉云端模板列表。
     if (templatePickerVisible.value) void templatesStore.load(true);
+    if (store.currentId) void communityStore.loadPublication(store.currentId, true);
 }
 </script>
 

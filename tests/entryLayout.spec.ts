@@ -78,7 +78,16 @@ afterEach(() => {
 describe('本地优先', () => {
     it('无缓存时立即用程序包内置布局渲染', async () => {
         const mod = await freshModule();
-        expect(featureKeys(mod)).toEqual(['calc', 'statcalc', 'simulate', 'teams', 'templates', 'stats', 'news']);
+        expect(featureKeys(mod)).toEqual([
+            'calc',
+            'statcalc',
+            'simulate',
+            'teams',
+            'teamCommunity',
+            'templates',
+            'stats',
+            'news',
+        ]);
     });
 
     it('缓存版本高于内置时优先缓存，版本一致不再下载', async () => {
@@ -98,8 +107,8 @@ describe('本地优先', () => {
         expect(featureKeys(mod)).toContain('calc');
     });
 
-    it('末四位递增段生效（1.0002 > 内置 1.0001）', async () => {
-        seedCache('1.0002', ['news', 'calc']);
+    it('末四位递增段生效（1.0003 > 内置 1.0002）', async () => {
+        seedCache('1.0003', ['news', 'calc']);
         const mod = await freshModule();
         expect(featureKeys(mod)).toEqual(['news', 'calc']);
     });
@@ -153,7 +162,7 @@ describe('版本不一致才下载', () => {
     });
 
     it('版本一致：只探测版本，不请求完整布局', async () => {
-        ctrl.version = '1.0001';
+        ctrl.version = '1.0002';
         const mod = await freshModule();
 
         await mod.ensureEntryLayoutLoaded();

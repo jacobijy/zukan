@@ -185,6 +185,20 @@
       }
     },
     {
+      "path": "pages/community/teams",
+      "style": {
+        "navigationBarTitleText": "队伍广场",
+        "navigationStyle": "custom"
+      }
+    },
+    {
+      "path": "pages/community/team-detail",
+      "style": {
+        "navigationBarTitleText": "公开队伍",
+        "navigationStyle": "custom"
+      }
+    },
+    {
       "path": "pages/templates/templates",
       "style": {
         "navigationBarTitleText": "我的模板",

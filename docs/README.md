@@ -22,12 +22,14 @@
 | 数据 | [data/battle-usage.md](data/battle-usage.md) | Champions 对战使用率：明文 JSON 排行榜/单只配置/i18n/link（短缓存）；配套图标 ZKDX 加密、按赛季版本化（DEK 公开、匿名可获取） |
 | 数据 | [data/popularity.md](data/popularity.md) | 收藏热度榜：公开匿名 JSON API（Postgres 物化视图，每日 4 次重建）、名次口径与分页；前端资料中心 Top 3 展示、空榜/失败回落内置三项 |
 | 数据 | [data/teams.md](data/teams.md) | 自建队伍后端保存：登录用户多支命名队伍 CRUD、内容不透明（JSON object ≤32KiB）、限额与错误码 |
+| 数据 | [data/team-community.md](data/team-community.md) | 队伍发布与社区评分：公开快照生命周期、广场游标分页与最热公式、十分之一星评分、评论与权限矩阵、错误码 |
 | 数据 | [data/share-codes.md](data/share-codes.md) | 队伍/模板分享码（无可读明文的 base64url，magic/版本/kind 在二进制头）：信封格式、版本/错误语义、导入=新建 |
 | 数据 | [data/filtering-sort.md](data/filtering-sort.md) | 图鉴筛选/排序、收藏、世代快照语义 |
 | 多语言 | [i18n/i18n-bundle.md](i18n/i18n-bundle.md) | names/flavor 两类 bundle、UI 语言与内容语言、回落策略 |
 | 功能 | [features/calc-engine.md](features/calc-engine.md) | 伤害计算器数据流、slug→id、招式 flags、WASM 硬编码 |
 | 功能 | [features/archive.md](features/archive.md) | 资料中心属性/招式/特性/道具图鉴：列表虚拟化、反查索引、flavor 多表、道具图标 manifest |
 | 功能 | [features/teams.md](features/teams.md) | 自建队伍组队器：我的队伍列表 + 编辑（成员/特性/道具/性格/招式/SP），登录保存、热门配置一键填充 |
+| 功能 | [features/team-community.md](features/team-community.md) | 队伍广场与公开详情：发布生命周期、游客/登录边界、0.1 星滑动评分控件、评论与组件分层 |
 | 功能 | [features/metagame-usage.md](features/metagame-usage.md) | 对战使用率页面：排行榜 + 宝可梦对战配置页的数据流（明文 JSON，适配层 / 词典翻译） |
 | 功能 | [features/news.md](features/news.md) | 资料中心游戏新闻：三款作品的官方新闻全量存档、分页/筛选、小程序内嵌正文与外链策略（替换官方公告入口） |
 | 功能 | [features/notices-page.md](features/notices-page.md) | 旧版资料中心官方公告（HOME 活跃公告）：公开 JSON 快照、会话缓存 + endAt 过滤、外链策略；入口已由游戏新闻替换，留作回滚参考 |

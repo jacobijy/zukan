@@ -56,7 +56,7 @@ export interface ResolvedSection {
     rows: readonly EntryRowConfig[];
 }
 
-// ── 注册表：功能 7 条 + 资料 7 条（新闻 news 只有一份，两页分区共用） ──
+// ── 注册表：功能 8 条 + 资料 7 条（新闻 news 只有一份，两页分区共用） ──
 
 export const ENTRY_REGISTRY = [
     // 功能 tab
@@ -95,6 +95,15 @@ export const ENTRY_REGISTRY = [
         icon: 'hub-team',
         iconClass: 'list-row__icon--gold',
         url: '/pages/teams/teams',
+    },
+    {
+        key: 'teamCommunity',
+        titleKey: 'features.teamCommunity.title',
+        descKey: 'features.teamCommunity.desc',
+        meta: 'features.teamCommunity.meta',
+        icon: 'hub-team',
+        iconClass: 'list-row__icon--gold',
+        url: '/pages/community/teams',
     },
     {
         key: 'templates',

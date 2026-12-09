@@ -7,6 +7,10 @@
 > 普通用户 JSON 数据，**不涉及 DEK / 加密**。鉴权与会话恢复见
 > [../security/auth-session.md](../security/auth-session.md)；接口的服务端原始定义在
 > zukan-server 仓 `docs/teams-api.md`，本文以「前端如何对接」为准。
+>
+> 三种传播形态互相独立：本文的**私人队伍**只有本人可见；离线**分享码**（[share-codes.md](share-codes.md)）
+> 私下传播、导入即新建；只有显式**发布**后才生成公开快照并进入队伍广场
+> （[team-community.md](team-community.md)）。公开快照与评分不改变本页的 CRUD 契约。
 
 ## 总览
 
@@ -117,6 +121,9 @@
   `src/services/api/index.ts` 导出；类型区分 `TeamSummary`（列表）与 `Team`（详情）。
 - 队伍是**用户主动保存**的数据，不要在启动时预取；进入队伍管理页再拉（列表页为缩略图
   额外逐条拉详情，见上「列表刻意不带 payload」）。
+- `DELETE /teams/:id` 服务端必须在同一事务内把该队伍的公开发布记录置为 `unlisted`
+  （若存在），客户端不需要也不应该额外调用下架端点。公开记录与反馈保留，见
+  [team-community.md](team-community.md)。
 - 未登录点保存 / 删除 / 改名先经 `confirmLogin()`：弹「是否去登录」确认框，确认后打开
   登录框，登录成功在同一动作内续跑提交；确认框取消或登录层关闭则静默中止、不发请求。
   未登录期间的编辑只在本次会话内存，不写本地存储。

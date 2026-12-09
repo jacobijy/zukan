@@ -105,6 +105,7 @@ import ManageActionBar from '@/components/shared/ManageActionBar.vue';
 import TeamListRow from '@/components/teams/TeamListRow.vue';
 import ShareImportDialog from '@/components/share/ShareImportDialog.vue';
 import { useTeamsStore } from '@/store/teams';
+import { useTeamCommunityStore } from '@/store/teamCommunity';
 import { authGate } from '@/services/session/authGate';
 import { decodeShareCode, ShareCodeError } from '@/services/share/share-code';
 import { normalizePayload } from '@/services/teams/team-model';
@@ -115,6 +116,7 @@ const pageSafeArea = usePageSafeArea();
 
 const { t } = useI18n();
 const store = useTeamsStore();
+const communityStore = useTeamCommunityStore();
 
 onLoad(async () => {
     try {
@@ -181,6 +183,8 @@ async function onDeleteSelected(): Promise<void> {
             // eslint-disable-next-line no-await-in-loop -- 串行是本意，见上
             const out = await store.remove(id);
             if (!('removed' in out)) break; // aborted：用户关掉登录层
+            // 服务端删除队伍时在同一事务里下架公开记录；前端只清本地发布缓存。
+            communityStore.forgetTeam(id);
             removed++;
         }
     } catch (err) {

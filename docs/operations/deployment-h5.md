@@ -91,6 +91,11 @@ VITE_ASSET_BASE_URL=https://assets.EXAMPLE.COM pnpm build:h5
 `VITE_API_BASE_URL` 在主域同源时可省略：请求层取 `?? ''`，缺省即同源相对请求，
 正好打到同一域名下 nginx 分路由的 `/api/**`。
 
+**公开分享链接需要 `VITE_PUBLIC_APP_URL`**：队伍广场等公开页面的 H5 对外链接用它拼
+origin（含协议、末尾无斜杠，例如 `https://app.example.com`）。缺省时开发 H5 回落当前
+`window.location.origin`，生产若未设置会把开发地址复制进分享链接。该变量只影响链接
+生成，不参与任何请求。
+
 ---
 
 ## 4. 发布（构建机上传 → 控制台激活）

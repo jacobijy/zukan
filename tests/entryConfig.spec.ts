@@ -26,7 +26,7 @@ describe('内置布局 entry-layout.json', () => {
         expect(Array.isArray(layout.data)).toBe(true);
     });
 
-    it('功能页单分区 · 7 条，顺序即配置', () => {
+    it('功能页单分区 · 8 条，顺序即配置', () => {
         const sections = resolveSections(FEATURES);
         expect(sections).toHaveLength(1);
         expect(sections[0].rows.map((r) => r.key)).toEqual([
@@ -34,6 +34,7 @@ describe('内置布局 entry-layout.json', () => {
             'statcalc',
             'simulate',
             'teams',
+            'teamCommunity',
             'templates',
             'stats',
             'news',
