@@ -6,8 +6,6 @@ import {
     COMMUNITY_LIMITS,
     clampRatingTenths,
     formatRatingTenths,
-    ratioFromRatingTenths,
-    ratingTenthsFromRatio,
     starFillPercents,
     toCommentWriteResult,
     toCommentsPage,
@@ -33,26 +31,6 @@ const rawTeam = {
 };
 
 describe('评分映射', () => {
-    it('比例 → 十分之一星：左边缘 0、4.3 星 43、右边缘 50', () => {
-        expect(ratingTenthsFromRatio(0)).toBe(0);
-        expect(ratingTenthsFromRatio(0.86)).toBe(43);
-        expect(ratingTenthsFromRatio(1)).toBe(50);
-    });
-
-    it('越界与非有限数被钳制/归零', () => {
-        expect(ratingTenthsFromRatio(-1)).toBe(0);
-        expect(ratingTenthsFromRatio(2)).toBe(50);
-        expect(ratingTenthsFromRatio(Number.NaN)).toBe(0);
-        expect(ratingTenthsFromRatio(Number.POSITIVE_INFINITY)).toBe(0);
-    });
-
-    it('十分之一星 → 填充比例', () => {
-        expect(ratioFromRatingTenths(43)).toBeCloseTo(0.86);
-        expect(ratioFromRatingTenths(0)).toBe(0);
-        expect(ratioFromRatingTenths(50)).toBe(1);
-        expect(ratioFromRatingTenths(-3)).toBe(0);
-    });
-
     it('clamp 只接受整数十分之一星', () => {
         expect(clampRatingTenths(42.6)).toBe(43);
         expect(clampRatingTenths(80)).toBe(50);

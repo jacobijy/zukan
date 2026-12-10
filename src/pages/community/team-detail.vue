@@ -35,51 +35,52 @@
             </view>
 
             <view v-else class="detail-body">
-                <!-- 队伍头 -->
+                <!-- 队伍头：作者信息在左，评分汇总在右上 -->
                 <view class="team-head">
-                    <view class="team-head__line">
-                        <text class="team-head__author">{{ team.author.displayName }}</text>
-                        <text class="team-head__meta">{{ metaText }}</text>
+                    <view class="team-head__info">
+                        <view class="team-head__line">
+                            <text class="team-head__author">{{ team.author.displayName }}</text>
+                            <text class="team-head__meta">{{ metaText }}</text>
+                        </view>
+                        <text class="team-head__time">{{ timeText }}</text>
                     </view>
-                    <text class="team-head__time">{{ timeText }}</text>
+                    <view class="team-head__rating">
+                        <StarRating :value-tenths="team.rating.avgTenths" :size="15" />
+                        <text class="team-head__rating-count">
+                            {{ interp('community.ratingCount', { count: team.rating.count }) }}
+                        </text>
+                    </view>
                 </view>
 
-                <!-- 成员快照 -->
-                <MemberReadonlyCard
-                    v-for="(member, i) in team.payload.members"
-                    :key="i"
-                    :member="member"
-                    :ruleset="team.payload.ruleset"
-                />
+                <!-- 成员快照：图标 + 名称 / 性格 / 招式 -->
+                <view class="member-list">
+                    <CommunityMemberCard v-for="(member, i) in team.payload.members" :key="i" :member="member" />
+                </view>
                 <view v-if="team.payload.members.length === 0" class="detail-state">
                     <text class="detail-state__desc">{{ t('teams.viewEmpty') }}</text>
                 </view>
 
-                <!-- 评分 -->
-                <view class="rating-panel">
-                    <view class="rating-panel__summary">
-                        <StarRating
-                            :value-tenths="team.rating.avgTenths"
-                            :count="team.rating.count"
-                            :size="26"
-                            show-count
-                        />
-                    </view>
-
-                    <RatingComposer
-                        v-if="authed && !isOwner"
-                        :rating="team.viewer?.ratingTenths ?? null"
-                        :saving="ratingSaving"
-                        :error="ratingError"
-                        @save="onSaveRating"
-                    />
-                    <text v-else-if="authed && isOwner" class="rating-panel__hint">{{ t('community.ownerCannotRate') }}</text>
-                    <button v-else class="rating-panel__login" @click="openLogin">{{ t('community.loginToRate') }}</button>
-                </view>
-
-                <!-- 评论 -->
+                <!-- 评论 + 评分入口 -->
                 <view class="comments-panel">
                     <text class="comments-panel__title">{{ t('community.comments') }}</text>
+
+                    <RatingEntry
+                        v-if="canRate"
+                        :rating-tenths="team.viewer?.ratingTenths ?? null"
+                        :prompt="ratingPrompt"
+                        confirmable
+                        :saving="ratingSaving"
+                        @rate="onRateStars"
+                    />
+                    <RatingEntry
+                        v-else-if="!authed"
+                        :rating-tenths="null"
+                        :prompt="t('community.loginToRate')"
+                        @login="openLogin"
+                    />
+                    <text v-else-if="authed && isOwner" class="rating-action__hint">
+                        {{ t('community.ownerCannotRate') }}
+                    </text>
 
                     <template v-if="authed">
                         <CommentComposer
@@ -119,9 +120,9 @@ import { onLoad, onShareAppMessage } from '@dcloudio/uni-app';
 import { useI18n } from 'vue-i18n';
 import DetailNavbar from '@/components/shared/DetailNavbar.vue';
 import LoginModal from '@/components/shared/LoginModal.vue';
-import MemberReadonlyCard from '@/components/teams/MemberReadonlyCard.vue';
+import CommunityMemberCard from '@/components/community/CommunityMemberCard.vue';
 import StarRating from '@/components/community/StarRating.vue';
-import RatingComposer from '@/components/community/RatingComposer.vue';
+import RatingEntry from '@/components/community/RatingEntry.vue';
 import CommentComposer from '@/components/community/CommentComposer.vue';
 import CommentList from '@/components/community/CommentList.vue';
 import LoginCommentGate from '@/components/community/LoginCommentGate.vue';
@@ -130,6 +131,7 @@ import { useTeamCommunityStore } from '@/store/teamCommunity';
 import { authGate } from '@/services/session/authGate';
 import { isAuthenticated } from '@/services/session';
 import { interp } from '@/services/i18n/ui-i18n';
+import { formatRatingTenths } from '@/services/teams/community';
 import { publicTeamRoute, publicTeamUrl } from '@/services/share/public-team-link';
 import { glyph } from '@/components/icon/glyphs';
 import type { CommunityComment } from '@/services/teams/community';
@@ -146,6 +148,14 @@ const loading = computed(() => !!teamId.value && !!store.detailLoading[teamId.va
 const notFound = computed(() => (teamId.value ? store.detailError[teamId.value] === 'not-found' : false));
 
 const isOwner = computed(() => team.value?.viewer?.isOwner === true);
+const canRate = computed(() => authed.value && !isOwner.value);
+
+const myRating = computed(() => team.value?.viewer?.ratingTenths ?? null);
+const ratingPrompt = computed(() =>
+    myRating.value === null
+        ? t('community.ratePrompt')
+        : interp('community.ratedPrompt', { rating: formatRatingTenths(myRating.value) }),
+);
 
 const metaText = computed(() => {
     const payload = team.value?.payload;
@@ -173,7 +183,6 @@ const editingContent = computed(() => (editing.value ? (viewerComment.value?.con
 const showComposer = computed(() => !!commentState.value?.loaded && (!viewerComment.value || editing.value));
 
 const ratingSaving = ref(false);
-const ratingError = ref('');
 const commentSaving = ref(false);
 const commentError = ref('');
 
@@ -225,17 +234,21 @@ onShareAppMessage(() => ({
 }));
 
 // ── 评分 ──
+/** 点星 → 原生确认框已在本组件内完成；这里换算整星并提交。 */
+async function onRateStars(stars: number): Promise<void> {
+    await onSaveRating(stars * 10);
+}
+
 async function onSaveRating(tenths: number): Promise<void> {
     if (!teamId.value || ratingSaving.value) return;
     ratingSaving.value = true;
-    ratingError.value = '';
     const out = await store.saveRating(teamId.value, tenths);
     ratingSaving.value = false;
     if (out.status === 'ok') {
         uni.showToast({ title: t('community.ratingSaved'), icon: 'none' });
         return;
     }
-    if (out.status === 'error') ratingError.value = t('community.ratingError');
+    if (out.status === 'error') uni.showToast({ title: t('community.ratingError'), icon: 'none' });
 }
 
 // ── 评论 ──
@@ -311,9 +324,34 @@ function loadMoreComments(): void {
 
 .team-head {
     display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px 2px;
+}
+
+.team-head__info {
+    display: flex;
+    flex: 1;
     flex-direction: column;
     gap: 4px;
-    padding: 4px 2px;
+    min-width: 0;
+}
+
+.team-head__rating {
+    display: flex;
+    flex-shrink: 0;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    padding-top: 1px;
+}
+
+.team-head__rating-count {
+    font-size: 10px;
+    font-weight: 700;
+    color: #9aa0ab;
+    white-space: nowrap;
 }
 
 .team-head__line {
@@ -325,6 +363,8 @@ function loadMoreComments(): void {
 
 .team-head__author {
     overflow: hidden;
+    flex: 1;
+    min-width: 0;
     font-size: 13px;
     font-weight: 800;
     color: #e04f47;
@@ -345,43 +385,16 @@ function loadMoreComments(): void {
     color: #9aa0ab;
 }
 
-.rating-panel {
+.member-list {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 16px;
-    border-radius: 18px;
-    background: #ffffff;
-    box-shadow: 0 10px 26px rgba(48, 55, 72, 0.07);
+    gap: 8px;
 }
 
-.rating-panel__summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 10px;
-}
-
-.rating-panel__hint {
+.rating-action__hint {
     font-size: 12px;
     font-weight: 700;
     color: #9aa0ab;
-}
-
-.rating-panel__login {
-    height: 38px;
-    margin: 0;
-    padding: 0;
-    border: 1.5px solid rgba(224, 79, 71, 0.28);
-    border-radius: 12px;
-    font-size: 13px;
-    font-weight: 800;
-    color: #e04f47;
-    background: #fff6f5;
-
-    &::after {
-        border: none !important;
-    }
 }
 
 .comments-panel {

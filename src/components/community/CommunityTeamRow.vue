@@ -22,20 +22,22 @@
             <!-- #endif -->
         </view>
 
-        <text class="community-row__name">{{ team.name }}</text>
+        <view class="community-row__name-line">
+            <text class="community-row__name">{{ team.name }}</text>
+            <StarRating :value-tenths="team.rating.avgTenths" :size="14" class="community-row__rating" />
+        </view>
 
         <view class="community-row__body">
             <TeamMemberStrip :members="team.payload.members" />
             <view class="community-row__meta">
-                <StarRating :value-tenths="team.rating.avgTenths" :count="team.rating.count" :size="14" show-count />
-                <text class="community-row__sub">{{ metaText }}</text>
+                <text v-for="(line, i) in metaLines" :key="i" class="community-row__sub">{{ line }}</text>
             </view>
         </view>
     </view>
 </template>
 
 <script lang="ts" setup>
-/** 广场行：作者 / 队名 / 成员缩略 / 评分与评论数。纯展示 + open 事件。 */
+/** 广场行：作者 / 队名 + 评分 / 成员缩略 / 两行元信息。纯展示 + open 事件。 */
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import TeamMemberStrip from '@/components/teams/TeamMemberStrip.vue';
@@ -51,12 +53,13 @@ const { t } = useI18n();
 
 const timeText = computed(() => props.team.contentUpdatedAt.replace('T', ' ').slice(0, 16) + ' UTC');
 
-const metaText = computed(() => {
+const metaLines = computed(() => {
     const format = props.team.payload.format === 'doubles' ? t('teams.formatDoubles') : t('teams.formatSingles');
     const ruleset =
         props.team.payload.ruleset === 'standard' ? t('statcalc.rulesetStandard') : t('statcalc.rulesetChampions');
+    const ratings = interp('community.ratingCount', { count: props.team.rating.count });
     const comments = interp('community.commentsCount', { count: props.team.commentCount });
-    return `${format} · ${ruleset} · ${comments}`;
+    return [`${format} · ${ruleset}`, `${ratings} · ${comments}`];
 });
 </script>
 
@@ -106,13 +109,26 @@ const metaText = computed(() => {
     color: #c4c7cf;
 }
 
+.community-row__name-line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+
 .community-row__name {
     overflow: hidden;
+    flex: 1;
+    min-width: 0;
     font-size: 15px;
     font-weight: 800;
     color: #24262b;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.community-row__rating {
+    flex-shrink: 0;
 }
 
 .community-row__body {

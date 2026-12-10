@@ -107,23 +107,6 @@ export function clampRatingTenths(v: unknown): number {
 }
 
 /**
- * 星轨比例（0..1）→ 整数十分之一星（0..50）。
- * 输入越界钳制；非有限数按 0 处理。滑动控件与单测共用这一处映射。
- */
-export function ratingTenthsFromRatio(ratio: number): number {
-    if (!Number.isFinite(ratio)) return 0;
-    return Math.max(
-        0,
-        Math.min(COMMUNITY_LIMITS.ratingMaxTenths, Math.round(ratio * COMMUNITY_LIMITS.ratingMaxTenths)),
-    );
-}
-
-/** 整数十分之一星 → 星轨填充比例（0..1），用于裁切层宽度。 */
-export function ratioFromRatingTenths(tenths: number): number {
-    return clampRatingTenths(tenths) / COMMUNITY_LIMITS.ratingMaxTenths;
-}
-
-/**
  * 五颗星各自的点亮百分比（0..100）。
  * `null`（暂无评分）返回全 0；43 → [100,100,100,100,30]。
  * 展示组件与单测共用这一处映射，避免「一位小数被近似成整星/半星」。

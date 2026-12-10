@@ -60,7 +60,7 @@ const { t } = useI18n();
     font-size: 12px;
     font-weight: 800;
     color: #ffffff;
-    background: linear-gradient(135deg, #ff8a7e, #e04f47);
+    background: linear-gradient(135deg, #d2423a, #b9322b);
 
     &::after {
         border: none !important;

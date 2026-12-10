@@ -145,8 +145,18 @@ function onSave(): void {
 
 .comment-composer__save {
     color: #ffffff;
-    background: linear-gradient(135deg, #ff8a7e, #e04f47);
+    -webkit-text-fill-color: #ffffff;
+    font-size: 14px;
+    background: linear-gradient(135deg, #d2423a, #b9322b);
     box-shadow: 0 8px 16px rgba(224, 79, 71, 0.2);
+}
+
+/* uni-app 的 button[disabled] 默认规则会覆盖文字颜色；这里显式保持白字，只降低透明度。 */
+.comment-composer__save[disabled] {
+    color: #ffffff;
+    -webkit-text-fill-color: #ffffff;
+    background: #b35650;
+    box-shadow: none;
 }
 
 .comment-composer__error {

@@ -1,5 +1,5 @@
 <template>
-    <view class="move-chip">
+    <view class="move-chip" :class="{ 'move-chip--plain': !bordered }">
         <TypeBadge :type="type" size="xs" variant="chip" />
         <text class="move-chip__name">{{ name }}</text>
         <view v-if="removable" class="move-chip__x" @click.stop="emit('remove')">
@@ -22,12 +22,17 @@ import TypeBadge from '@/components/pokemon/TypeBadge.vue';
 import { useI18nStore } from '@/store/i18n';
 import { glyph } from '@/components/icon/glyphs';
 
-const props = defineProps<{
-    moveId: number;
-    /** 属性 slug（从成员招式池按 id 取）；缺失回落 normal */
-    type?: string;
-    removable?: boolean;
-}>();
+const props = withDefaults(
+    defineProps<{
+        moveId: number;
+        /** 属性 slug（从成员招式池按 id 取）；缺失回落 normal */
+        type?: string;
+        removable?: boolean;
+        /** 默认带外框；只读密集布局（如公开队伍成员卡）可去掉边框/底色/内边距 */
+        bordered?: boolean;
+    }>(),
+    { bordered: true },
+);
 
 const emit = defineEmits<{ remove: [] }>();
 
@@ -46,6 +51,13 @@ const type = computed(() => props.type ?? 'normal');
     border: 1px solid #e8eaf0;
     border-radius: 10px;
     background: #ffffff;
+}
+
+.move-chip--plain {
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
 }
 
 .move-chip__name {
