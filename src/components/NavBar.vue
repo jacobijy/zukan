@@ -4,11 +4,11 @@
     :style="{ paddingTop: 'var(--status-bar-height)' }"
   >
     <view class="navbar-inner relative flex items-center justify-center px-4">
-        <!-- 左上角头像：已登录显示本机头像，未登录显示精灵球占位；点击未登录弹登录框 -->
+        <!-- 左上角头像：已登录显示本机头像（未设置用默认头像），未登录显示精灵球；点击未登录弹登录框 -->
         <view class="navbar-avatar" @click="onAvatarClick">
             <image
-                v-if="loggedIn && avatarUrl"
-                :src="avatarUrl"
+                v-if="loggedIn && avatarSrc"
+                :src="avatarSrc"
                 mode="aspectFill"
                 class="navbar-avatar__img"
                 @error="onAvatarError"
@@ -24,7 +24,7 @@
 import { onMounted, onUnmounted, ref, computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import PokeballLogo from '@/components/shared/PokeballLogo.vue';
-import { getAvatar } from '@/services/profile/avatar';
+import { getAvatar, clearAvatar, DEFAULT_AVATAR } from '@/services/profile/avatar';
 import { isAuthenticated } from '@/services/session';
 import { authGate } from '@/services/session/authGate';
 import { onSessionChange } from '@/services/session/sessionChange';
@@ -40,10 +40,20 @@ const displayTitle = computed(() => props.title ?? t('nav.pokedex'))
  */
 const loggedIn = ref(isAuthenticated());
 const avatarUrl = ref(getAvatar());
+/** 默认头像加载失败（资产域不可达）时回落精灵球，避免反复裂图。 */
+const defaultAvatarFailed = ref(false);
+
+/** 已登录：本机头像 → 默认头像 → 精灵球；未登录不展示用户头像。 */
+const avatarSrc = computed(() => {
+    if (!loggedIn.value) return '';
+    if (avatarUrl.value) return avatarUrl.value;
+    return defaultAvatarFailed.value ? '' : DEFAULT_AVATAR;
+});
 
 const offSession = onSessionChange(() => {
     loggedIn.value = isAuthenticated();
     avatarUrl.value = getAvatar();
+    defaultAvatarFailed.value = false;
 });
 onUnmounted(() => offSession());
 
@@ -51,9 +61,14 @@ function onAvatarClick() {
     if (!loggedIn.value) authGate.open();
 }
 
-/** 头像文件被系统清理 / data URL 失效时回落到默认精灵球。 */
+/** 本机头像失效先清空回落默认头像；默认头像也失败才回落精灵球。 */
 function onAvatarError() {
-    avatarUrl.value = '';
+    if (avatarUrl.value) {
+        clearAvatar();
+        avatarUrl.value = '';
+        return;
+    }
+    defaultAvatarFailed.value = true;
 }
 </script>
 

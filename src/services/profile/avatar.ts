@@ -7,8 +7,11 @@
  *
  * 替换 / 清除头像时顺带删除旧的本机文件；storage 写入失败时不动旧文件。
  */
+import { appImage } from '@/services/resources/assetRelease';
 
 const STORAGE_KEY = 'zukan_avatar';
+/** 已登录但未设置本机头像时展示的默认头像（资产域，不分性别）。 */
+export const DEFAULT_AVATAR = appImage('avatars/default.png');
 const FILE_NAME = 'zukan-avatar';
 /** H5 缩图上限（最长边），控制 storage 占用。 */
 const MAX_EDGE = 512;

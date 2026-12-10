@@ -3,8 +3,8 @@
         <view class="trainer-card glass-panel mb-6" @click="onTrainerCardClick">
             <view class="trainer-card__avatar" @click.stop="onAvatarClick">
                 <image
-                    v-if="loggedIn && avatarUrl"
-                    :src="avatarUrl"
+                    v-if="loggedIn && avatarSrc"
+                    :src="avatarSrc"
                     mode="aspectFill"
                     class="trainer-card__avatar-img"
                     @error="onAvatarError"
@@ -92,7 +92,7 @@ import { devtoolsEnabled } from '@/services/devtools/enabled';
 import { authGate } from '@/services/session/authGate';
 import { detectPlatform } from '@/infra/platform';
 import { selectVisibleProviders } from '@/services/platform/providerConfig';
-import { AvatarError, clearAvatar, getAvatar, pickAvatar } from '@/services/profile/avatar';
+import { AvatarError, clearAvatar, DEFAULT_AVATAR, getAvatar, pickAvatar } from '@/services/profile/avatar';
 import { notifySessionChange } from '@/services/session/sessionChange';
 import { usePokemonStore } from '@/store/pokemon';
 import { useI18n } from 'vue-i18n';
@@ -123,14 +123,25 @@ const showLogin = computed({
 });
 
 const loggedIn = ref(isAuthenticated());
-/** 本机头像（data URL 或 USER_DATA_PATH 文件路径）；空 = 用默认精灵球。 */
+/** 本机头像（data URL 或 USER_DATA_PATH 文件路径）；空 = 用默认头像。 */
 const avatarUrl = ref(getAvatar());
+/** 默认头像加载失败（资产域不可达）时回落精灵球，避免反复裂图。 */
+const defaultAvatarFailed = ref(false);
 const avatarBusy = ref(false);
+
+/** 已登录：本机头像 → 默认头像 → 精灵球；未登录不展示用户头像。 */
+const avatarSrc = computed(() => {
+    if (!loggedIn.value) return '';
+    if (avatarUrl.value) return avatarUrl.value;
+    return defaultAvatarFailed.value ? '' : DEFAULT_AVATAR;
+});
+
 // 页面由 switchTab 保活、不再重跑 setup，onShow 时刷新登录态与头像
 // （用户在别处登录/登出或更换头像后切到本页也能正确反映）
 onShow(() => {
     loggedIn.value = isAuthenticated();
     avatarUrl.value = getAvatar();
+    defaultAvatarFailed.value = false;
 });
 
 // 平台在页面生命周期内不变；默认（未配置 VITE_AUTH_PROVIDERS）为 []，绑定区不出现。
@@ -186,10 +197,14 @@ function resetAvatar(): void {
     uni.showToast({ title: t('mine.avatarUpdated'), icon: 'none' });
 }
 
-/** 文件被系统清理 / data URL 失效时回落到默认精灵球。 */
+/** 本机头像失效先清空回落默认头像；默认头像也失败才回落精灵球。 */
 function onAvatarError(): void {
-    clearAvatar();
-    avatarUrl.value = '';
+    if (avatarUrl.value) {
+        clearAvatar();
+        avatarUrl.value = '';
+        return;
+    }
+    defaultAvatarFailed.value = true;
 }
 
 function onLoginSuccess() {
