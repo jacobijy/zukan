@@ -11,7 +11,7 @@
 
 <script lang="ts">
 import { appImage } from '@/services/resources/assetRelease';
-/** 资料/功能入口页主题图标名（17 枚全部为彩素位图） */
+/** 资料/功能入口页主题图标名（18 枚全部为彩素位图） */
 export type HubIconName =
     // 资料
     | 'data-dex'
@@ -27,6 +27,7 @@ export type HubIconName =
     | 'hub-stat'
     | 'hub-battle'
     | 'hub-team'
+    | 'hub-community'
     | 'hub-template'
     | 'hub-stats'
     // 我的
@@ -49,6 +50,7 @@ const RASTER_ICONS: Record<HubIconName, string> = {
     'hub-stat': appImage('hub-icons/stat.png'),
     'hub-battle': appImage('hub-icons/battle.png'),
     'hub-team': appImage('hub-icons/team.png'),
+    'hub-community': appImage('hub-icons/community.png'),
     'hub-template': appImage('hub-icons/template.png'),
     'hub-stats': appImage('hub-icons/stats.png'),
     'mine-fav': appImage('hub-icons/fav.png'),

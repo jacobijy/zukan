@@ -101,7 +101,7 @@ export const ENTRY_REGISTRY = [
         titleKey: 'features.teamCommunity.title',
         descKey: 'features.teamCommunity.desc',
         meta: 'features.teamCommunity.meta',
-        icon: 'hub-team',
+        icon: 'hub-community',
         iconClass: 'list-row__icon--gold',
         url: '/pages/community/teams',
     },

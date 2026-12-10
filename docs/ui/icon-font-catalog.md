@@ -126,6 +126,7 @@ H5 渲染内联 SVG，微信小程序渲染字体字符。本文记录：机制�
 | 能力值计算器 | `hub-stat` | 48 / 36px | 递增竖柱（蓝/金/紫）+ 基线，右下叠精灵球 | 蓝 | `/pages/statcalc/statcalc` |
 | 对战模拟器 | `hub-battle` | 48 / 36px | 交叉双剑（蓝刃藏青柄）+ 黄色三光芒 | 灰 | `/pages/simulate/simulate` |
 | 我的队伍 | `hub-team` | 48 / 36px | 蓝色三人剪影，前置精灵球 | 金 | `/pages/teams/teams` |
+| 队伍广场 | `hub-community` | 48 / 36px | 蓝色多人剪影 + 精灵球 + 五星评价卡 | 金 | `/pages/community/teams` |
 | 我的模板 | `hub-template` | 48 / 36px | 深蓝剪贴板清单（三蓝勾三行），右下叠精灵球 | 紫 | `/pages/templates/templates` |
 | 数据统计 | `hub-stats` | 48 / 36px | 深蓝仪表盘窗（饼图 + 竖柱），右下叠精灵球 | 紫 | `/pages/data/data`（tab 页，switchTab） |
 
@@ -241,6 +242,7 @@ tab 图标只在字体里用（`fontName` 字符串引用），SVG 源仅存于
 | `hub-stat` | 功能·能力值计算器 | 蓝 |
 | `hub-battle` | 功能·对战模拟器 | 灰 |
 | `hub-team` | 功能·我的队伍 | 金 |
+| `hub-community` | 功能·队伍广场 | 金 |
 | `hub-template` | 功能·我的模板 | 紫 |
 | `hub-stats` | 功能·数据统计 | 紫 |
 | `mine-fav` | 我的·收藏 | 金 |
