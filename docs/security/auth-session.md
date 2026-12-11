@@ -92,8 +92,10 @@ session/key → api/zukanKey → session/token → session/key
   若 key 从没被 import，`keyCache` 本就是 null，漏清也无物可清。
 - `key.ts` **静态** import `api/auth.ts` 与 `api/zukanKey.ts`：auth 只依赖 `http`
   与 `session/token`，不反向依赖 key，不构成 `session ⇄ api` 环；产物里无动态 import。
-- `clearSpriteCache()` 在 `mine.vue` 的登出路径调用，**不在** `clearSession()` 内部 ——
-  否则 `session ⇄ resources` 成环。
+- `clearSpriteCache()` 与用户展示昵称 `clearDisplayName()` 在 `useLogout()` 的显式登出路径调用，
+  **不在** `clearSession()` 内部 —— 前者避免 `session ⇄ resources` 成环，后者让 token 底层保持
+  只管会话凭证。refresh 失败等被动清会话只清凭证，昵称缓存留到下次登录被覆盖
+  （未登录时界面不展示昵称，不会串号）。
 - `authGate` 是模块单例而非 Pinia store（见上）。
 
 ## `keyPromise` 清理的微任务陷阱

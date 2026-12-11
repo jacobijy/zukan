@@ -35,7 +35,7 @@
 | 功能 | [features/news.md](features/news.md) | 资料中心游戏新闻：三款作品的官方新闻全量存档、分页/筛选、小程序内嵌正文与外链策略（替换官方公告入口） |
 | 加密 | [security/encryption-pipeline.md](security/encryption-pipeline.md) | ZKDX 格式、后端构建分发、前端解密、version 字节双身份、variant 体积对照与回落链、对战图标（§4.6，赛季版本化）、排障（含 dev-only 资源探测器） |
 | 加密 | [security/auth-session.md](security/auth-session.md) | DEK 唯一入口、401 恢复决策树、登录弹层去重 |
-| 加密 | [security/user-profile.md](security/user-profile.md) | 用户显示昵称：随登录响应下发、无读取端点、`PUT /auth/profile` 修改、生效展示名口径与多端滞后 |
+| 加密 | [security/user-profile.md](security/user-profile.md) | 用户显示昵称：随登录响应下发、无读取端点、`PUT /auth/profile` 修改、生效展示名口径与多端滞后、前端落盘 / 编辑入口 |
 | 加密 | [security/channel-login-build.md](security/channel-login-build.md) | 分渠道登录入口构建：`VITE_AUTH_PROVIDERS` ∩ 平台能力矩阵、国内/海外 App mode、产物验证与原生打包对齐 |
 | 缓存 | [caching/overview.md](caching/overview.md) | 全部缓存一张速查表：层级 / 持久化 / 版本失效 |
 | 缓存 | [caching/resource-cache.md](caching/resource-cache.md) | resourceManager 三层缓存、inflight 去重、版本失效 |

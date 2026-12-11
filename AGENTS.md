@@ -89,7 +89,7 @@
   在小程序静默拿到过 undefined 的 resourceManager，现已改静态引入）。
 - **dev-only 页走「页壳 + 守卫块内字面量动态 import 实现体」**，门禁单点
   `src/services/devtools/enabled.ts`；只能拉构建产物 grep 核对，type-check 与用例都看不见。
-- **登出清缓存在 `mine.vue` 路径调 `clearSpriteCache()`**，不放进 `clearSession()`
+- **登出清缓存在 `useLogout()` 路径调 `clearSpriteCache()`**，不放进 `clearSession()`
   （避免 `session ⇄ resources` 环）。
 
 登录态与用户数据：
@@ -100,8 +100,13 @@
   （那是 `getKey()` 被动 401 恢复用的，一点就弹）。触发页必须挂 `LoginModal` 并把
   `@success` 接到 `authGate.notifySuccess()`。
 - **收藏 / 队伍 / 云端模板以服务端为唯一来源，不写本地存储**；唯一例外是模板的「新建草稿」
-  （storage `pokemonTemplates`，只存 `local-*` 草稿，上云成功即删）。登出在 `mine.vue`
+  （storage `pokemonTemplates`，只存 `local-*` 草稿，上云成功即删）。登出在 `useLogout()`
   调 `resetFavorites()` 清空内存收藏。
+- **昵称（`display_name`）是展示资料，不与会话凭证混存**：登录响应落到
+  `services/profile/displayName.ts`（键 `zukan_display_name`），修改走
+  `authApi.updateProfile`（`PUT /auth/profile`，返回值直接覆盖缓存），清理放登出路径
+  （`useLogout`，与 `clearSpriteCache()` 并列），**不进** `clearSession()`。口径见
+  [docs/security/user-profile.md](docs/security/user-profile.md)。
 - **队伍 / 模板分享码（外观是无可读明文的 base64url，magic/版本/kind 在内部二进制头；
   格式权威 `docs/data/share-codes.md`）：
   导入只走「`beginCreate` + `replacePayload` → 编辑页」的新建流程，不直接 POST / 写列表，
