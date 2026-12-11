@@ -9,6 +9,13 @@
                     class="trainer-card__avatar-img"
                     @error="onAvatarError"
                 />
+                <image
+                    v-else-if="!loggedIn && guestAvatarSrc"
+                    :src="guestAvatarSrc"
+                    mode="aspectFill"
+                    class="trainer-card__avatar-img"
+                    @error="guestAvatarFailed = true"
+                />
                 <PokeballLogo v-else :size="60" variant="blue" />
                 <!-- 已登录时提示头像可替换 -->
                 <view v-if="loggedIn" class="trainer-card__avatar-badge">
@@ -92,7 +99,7 @@ import { devtoolsEnabled } from '@/services/devtools/enabled';
 import { authGate } from '@/services/session/authGate';
 import { detectPlatform } from '@/infra/platform';
 import { selectVisibleProviders } from '@/services/platform/providerConfig';
-import { AvatarError, clearAvatar, DEFAULT_AVATAR, getAvatar, pickAvatar } from '@/services/profile/avatar';
+import { AvatarError, clearAvatar, DEFAULT_AVATAR, getAvatar, GUEST_AVATAR, pickAvatar } from '@/services/profile/avatar';
 import { notifySessionChange } from '@/services/session/sessionChange';
 import { usePokemonStore } from '@/store/pokemon';
 import { useI18n } from 'vue-i18n';
@@ -127,6 +134,8 @@ const loggedIn = ref(isAuthenticated());
 const avatarUrl = ref(getAvatar());
 /** 默认头像加载失败（资产域不可达）时回落精灵球，避免反复裂图。 */
 const defaultAvatarFailed = ref(false);
+/** 未登录占位头像加载失败时同样回落精灵球。 */
+const guestAvatarFailed = ref(false);
 const avatarBusy = ref(false);
 
 /** 已登录：本机头像 → 默认头像 → 精灵球；未登录不展示用户头像。 */
@@ -135,6 +144,7 @@ const avatarSrc = computed(() => {
     if (avatarUrl.value) return avatarUrl.value;
     return defaultAvatarFailed.value ? '' : DEFAULT_AVATAR;
 });
+const guestAvatarSrc = computed(() => (guestAvatarFailed.value ? '' : GUEST_AVATAR));
 
 // 页面由 switchTab 保活、不再重跑 setup，onShow 时刷新登录态与头像
 // （用户在别处登录/登出或更换头像后切到本页也能正确反映）
@@ -142,6 +152,7 @@ onShow(() => {
     loggedIn.value = isAuthenticated();
     avatarUrl.value = getAvatar();
     defaultAvatarFailed.value = false;
+    guestAvatarFailed.value = false;
 });
 
 // 平台在页面生命周期内不变；默认（未配置 VITE_AUTH_PROVIDERS）为 []，绑定区不出现。

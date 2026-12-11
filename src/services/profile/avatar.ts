@@ -12,6 +12,8 @@ import { appImage } from '@/services/resources/assetRelease';
 const STORAGE_KEY = 'zukan_avatar';
 /** 已登录但未设置本机头像时展示的默认头像（资产域，不分性别）。 */
 export const DEFAULT_AVATAR = appImage('avatars/default.png');
+/** 未登录占位头像：人物轮廓中间一个问号，同样来自资产域。 */
+export const GUEST_AVATAR = appImage('avatars/guest.png');
 const FILE_NAME = 'zukan-avatar';
 /** H5 缩图上限（最长边），控制 storage 占用。 */
 const MAX_EDGE = 512;
