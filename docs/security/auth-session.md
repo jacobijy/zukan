@@ -74,6 +74,32 @@
 - 登录成功后的数据刷新：收藏由 `LoginModal` 统一 `loadFavorites(true)`（覆盖表单 / 注册 /
   第三方登录及所有挂载页）；teams / templates 各自在页面 `@success` 里 `load(true)`。
 
+## 账号域内存重置
+
+收藏、社区、队伍、模板都是**账号域数据**：登出或换账号后，内存里不能残留上一账号的内容。
+重置入口是 `src/composables/useAccountScopedState.ts` 的 `resetAccountScopedState()`，
+它清空以下 store（各 store 暴露 `resetAccountState()`）：
+
+| store | 清空 | 保留 |
+|-------|------|------|
+| `teamCommunity` | 广场 hot/latest（items、游标、代数）、详情、详情错误、评论、发布状态与其 loading/error | 当前排序选择（界面偏好） |
+| `teams` | 摘要、`listLoaded`、`needsLogin`、previews、编辑态（`currentId` / 草稿名 / 草稿 payload） | — |
+| `templates` | 云端摘要、`needsLogin`、previews、编辑态 | **本机 `local-*` 草稿**（`drafts`，不随账号走） |
+
+三个 store 各有一个非响应式 `accountEpoch`，重置时自增；所有账号域异步 loader
+（列表 / 详情 / 评论 / 发布状态 / 预览预取）在发起前捕获 epoch、写回前比较，不一致即丢弃，
+避免「换号前发出、换号后才返回」的响应污染新账号。
+
+**调用点只有两处**，新增登录入口时必须同步补上：
+
+1. `useLogout()`：清会话、sprite / 道具图 Blob URL 与收藏后调用；
+2. `LoginModal.reportSuccess()`：登录 / 注册 / 第三方 / 微信一键登录的统一成功出口，
+   **必须早于 `loadFavorites(true)`** —— 否则新账号的收藏会被旧账号数据覆盖，
+   游客期间缓存的社区详情也会带着旧 `viewer` 进入新账号。
+
+不在 `clearSession()` 里做：session 层反向依赖 store 会形成 `store ⇄ session` 环；
+也不在 store 内订阅 `sessionChange`（模块级单例通知时没有活动 Pinia 实例）。
+
 ## 循环依赖防护
 
 曾经的环：

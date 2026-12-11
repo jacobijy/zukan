@@ -165,6 +165,11 @@ function summarySignature(list: readonly TemplateSummary[]): string {
 type CloudMeta = Pick<TemplateSummary, 'id' | 'name' | 'created_at' | 'updated_at'>;
 
 export const useTemplatesStore = defineStore('templates', () => {
+    /**
+     * 账号代数（非响应式）：登出 / 换账号时自增，云端列表与在途预取据此丢弃迟到的旧账号响应。
+     */
+    let accountEpoch = 0;
+
     // ── state ──
     /** 未上云的新建草稿（本地持久）。 */
     const drafts = ref<LocalDraft[]>(loadLocalDrafts());
@@ -314,33 +319,41 @@ export const useTemplatesStore = defineStore('templates', () => {
             void prefetchPreviews();
             return;
         }
+        const epoch = accountEpoch;
         // access 过期时先续期，避免列表请求先打一发必 401 的请求再重试。
         if (!(await ensureFreshSession())) {
+            if (epoch !== accountEpoch) return;
             needsLogin.value = true;
             cloudSummaries.value = [];
             clearPreviews();
             listLoaded = false;
             return;
         }
+        if (epoch !== accountEpoch) return;
 
         try {
             const before = summarySignature(cloudSummaries.value);
             cloudSummaries.value = await templatesApi.listTemplates();
+            if (epoch !== accountEpoch) return;
             listLoaded = true;
             if (summarySignature(cloudSummaries.value) !== before) previewGeneration++;
             syncPreviews();
             void prefetchPreviews();
         } catch (e) {
+            if (epoch !== accountEpoch) return;
             if (isRestError(e) && e.statusCode === 401) {
                 try {
                     const before = summarySignature(cloudSummaries.value);
                     await authApi.refresh();
+                    if (epoch !== accountEpoch) return;
                     cloudSummaries.value = await templatesApi.listTemplates();
+                    if (epoch !== accountEpoch) return;
                     listLoaded = true;
                     if (summarySignature(cloudSummaries.value) !== before) previewGeneration++;
                     syncPreviews();
                     void prefetchPreviews();
                 } catch {
+                    if (epoch !== accountEpoch) return;
                     clearSession();
                     needsLogin.value = true;
                     cloudSummaries.value = [];
@@ -577,6 +590,22 @@ export const useTemplatesStore = defineStore('templates', () => {
         draftPayload.value = null;
     }
 
+    // ── 账号域重置 ──
+    /**
+     * 登出 / 换账号时清空云端摘要、预览与编辑态（见 `composables/useAccountScopedState.ts`）。
+     * **保留** `drafts`：本机新建草稿（`local-*`）不随账号走。
+     * 自增 epoch 与 previewGeneration，使在途云端列表 / 预取响应失效。
+     */
+    function resetAccountState(): void {
+        accountEpoch++;
+        cloudSummaries.value = [];
+        listLoaded = false;
+        needsLogin.value = false;
+        clearPreviews();
+        clearCurrent();
+        saving.value = false;
+    }
+
     return {
         // state
         drafts,
@@ -602,5 +631,6 @@ export const useTemplatesStore = defineStore('templates', () => {
         save,
         remove,
         clearCurrent,
+        resetAccountState,
     };
 });

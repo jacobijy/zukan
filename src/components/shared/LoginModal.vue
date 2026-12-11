@@ -209,6 +209,7 @@ import { detectPlatform } from '@/infra/platform';
 import { selectVisibleProviders } from '@/services/platform/providerConfig';
 import { getPlatformManager } from '@/services/platform/managers';
 import { usePokemonStore } from '@/store/pokemon';
+import { resetAccountScopedState } from '@/composables/useAccountScopedState';
 import { notifySessionChange } from '@/services/session/sessionChange';
 
 const { t } = useI18n();
@@ -276,10 +277,13 @@ const wechatBusy = ref(false);
 const wechatError = ref('');
 
 /**
- * 登录 / 注册 / 第三方登录成功的统一出口：先从后端刷新账号收藏（纯后端唯一来源，
- * 集中在此以覆盖所有登录入口与所有挂载页），再通知父组件并关闭弹层。
+ * 登录 / 注册 / 第三方登录成功的统一出口：先重置账号域缓存，再从后端刷新账号收藏
+ * （纯后端唯一来源，集中在此以覆盖所有登录入口与所有挂载页），最后通知父组件并关闭弹层。
  */
 function reportSuccess(payload: { mode: Mode; identifier: string }) {
+    // 必须早于 loadFavorites(true)：否则新账号的收藏会被旧账号数据覆盖，
+    // 游客期间缓存的社区详情也会带着旧 viewer 进入新账号。
+    resetAccountScopedState();
     void usePokemonStore().loadFavorites(true);
     // 广播会话变化：保活页面的登录态快照（如 NavBar 头像）据此刷新
     notifySessionChange();

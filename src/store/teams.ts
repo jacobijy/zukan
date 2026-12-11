@@ -65,6 +65,11 @@ async function gateOrAbort(): Promise<{ aborted: boolean }> {
 }
 
 export const useTeamsStore = defineStore('teams', () => {
+    /**
+     * 账号代数（非响应式）：登出 / 换账号时自增，列表与在途预取据此丢弃换号前的迟到响应。
+     */
+    let accountEpoch = 0;
+
     // ── state ──
     const summaries = ref<TeamSummary[]>([]);
     const listLoaded = ref(false);
@@ -195,23 +200,28 @@ export const useTeamsStore = defineStore('teams', () => {
             void prefetchPreviews();
             return;
         }
+        const epoch = accountEpoch;
         // access 过期时先续期，避免列表请求先打一发必 401 的请求再重试。
         if (!(await ensureFreshSession())) {
+            if (epoch !== accountEpoch) return;
             needsLogin.value = true;
             summaries.value = [];
             clearPreviews();
             return;
         }
+        if (epoch !== accountEpoch) return;
 
         listLoading.value = true;
         try {
             const before = summarySignature(summaries.value);
             summaries.value = await teamsApi.listTeams();
+            if (epoch !== accountEpoch) return;
             listLoaded.value = true;
             if (summarySignature(summaries.value) !== before) previewGeneration++;
             syncPreviews();
             void prefetchPreviews();
         } catch (e) {
+            if (epoch !== accountEpoch) return;
             if (isRestError(e) && e.statusCode === 401) {
                 needsLogin.value = true;
                 summaries.value = [];
@@ -220,7 +230,7 @@ export const useTeamsStore = defineStore('teams', () => {
                 throw e;
             }
         } finally {
-            listLoading.value = false;
+            if (epoch === accountEpoch) listLoading.value = false;
         }
     }
 
@@ -366,6 +376,22 @@ export const useTeamsStore = defineStore('teams', () => {
         draftPayload.value = emptyPayload();
     }
 
+    // ── 账号域重置 ──
+    /**
+     * 登出 / 换账号时清空队伍列表、预览与编辑态（见 `composables/useAccountScopedState.ts`）。
+     * 自增 epoch 与 previewGeneration，使在途列表 / 预取响应失效。
+     */
+    function resetAccountState(): void {
+        accountEpoch++;
+        summaries.value = [];
+        listLoaded.value = false;
+        listLoading.value = false;
+        needsLogin.value = false;
+        clearPreviews();
+        clearCurrent();
+        saving.value = false;
+    }
+
     return {
         // state
         summaries,
@@ -390,5 +416,6 @@ export const useTeamsStore = defineStore('teams', () => {
         save,
         remove,
         clearCurrent,
+        resetAccountState,
     };
 });

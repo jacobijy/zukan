@@ -188,8 +188,7 @@ describe('公开详情与评分', () => {
 });
 
 describe('评论', () => {
-    it('游客不拉评论、不调接口', async () => {
-        const store = useTeamCommunityStore();
+    it('游客不拉评论、不调接口', async () => {        const store = useTeamCommunityStore();
         ctrl.isAuth = false;
         await expect(store.loadComments('pub-1')).resolves.toBe(false);
         expect(ctrl.listComments).not.toHaveBeenCalled();
@@ -259,10 +258,93 @@ describe('评论', () => {
         expect(store.comments['pub-1'].viewerComment).toBeNull();
         expect(store.details['pub-1'].commentCount).toBe(1);
     });
+    it('评论加载失败置 error，重试成功后清除', async () => {
+        const store = useTeamCommunityStore();
+        ctrl.listComments.mockRejectedValueOnce(new Error('down'));
+        await expect(store.loadComments('pub-1')).resolves.toBe(false);
+        expect(store.comments['pub-1'].error).toBe(true);
+        expect(store.comments['pub-1'].loaded).toBe(false);
+
+        await expect(store.loadComments('pub-1')).resolves.toBe(true);
+        expect(store.comments['pub-1'].error).toBe(false);
+        expect(store.comments['pub-1'].loaded).toBe(true);
+    });
 });
 
-describe('发布管理', () => {
-    it('发布 / 同步 / 下架更新缓存；闸门取消不发请求', async () => {
+function deferred<T>() {
+    let resolve!: (v: T) => void;
+    const promise = new Promise<T>((r) => (resolve = r));
+    return { promise, resolve };
+}
+
+describe('账号域重置', () => {
+    it('resetAccountState 清空广场 / 详情 / 评论 / 发布状态，保留排序选择', async () => {
+        const store = useTeamCommunityStore();
+        ctrl.list.mockResolvedValue(page([team('a')]));
+        ctrl.get.mockResolvedValue(team('a'));
+        ctrl.getPublication.mockResolvedValue(pubState);
+        await store.load('hot');
+        store.setSort('new');
+        await store.openTeam('a');
+        await store.loadComments('a');
+        await store.loadPublication('a');
+        expect(store.hot.items).toHaveLength(1);
+        expect(store.details['a']).toBeTruthy();
+        expect(store.comments['a']).toBeTruthy();
+        expect(store.publications['a']).toBeTruthy();
+
+        store.resetAccountState();
+
+        expect(store.hot.items).toEqual([]);
+        expect(store.latest.items).toEqual([]);
+        expect(store.details).toEqual({});
+        expect(store.detailError).toEqual({});
+        expect(store.detailLoading).toEqual({});
+        expect(store.comments).toEqual({});
+        expect(store.publications).toEqual({});
+        expect(store.publicationLoaded).toEqual({});
+        expect(store.publicationLoading).toEqual({});
+        expect(store.publicationError).toEqual({});
+        expect(store.sort).toBe('new');
+    });
+
+    it('换号前发出的列表 / 详情 / 评论 / 发布响应被丢弃', async () => {
+        const store = useTeamCommunityStore();
+
+        const listReq = deferred<ReturnType<typeof page>>();
+        ctrl.list.mockReturnValue(listReq.promise);
+        const listP = store.load('hot');
+
+        const detailReq = deferred<ReturnType<typeof team>>();
+        ctrl.get.mockReturnValue(detailReq.promise);
+        const detailP = store.openTeam('a');
+
+        const commentsReq = deferred<Record<string, unknown>>();
+        ctrl.listComments.mockReturnValue(commentsReq.promise);
+        const commentsP = store.loadComments('a');
+
+        const pubReq = deferred<typeof pubState>();
+        ctrl.getPublication.mockReturnValue(pubReq.promise);
+        const pubP = store.loadPublication('a');
+
+        store.resetAccountState();
+
+        listReq.resolve(page([team('a')]));
+        detailReq.resolve(team('a'));
+        commentsReq.resolve({ items: [], nextCursor: null, total: 0, viewerComment: null });
+        pubReq.resolve(pubState);
+        await Promise.all([listP, detailP, commentsP, pubP]);
+
+        expect(store.hot.items).toEqual([]);
+        expect(store.details).toEqual({});
+        expect(store.comments).toEqual({});
+        expect(store.publications).toEqual({});
+        expect(store.publicationLoaded).toEqual({});
+        expect(store.publicationLoading).toEqual({});
+    });
+});
+
+describe('发布管理', () => {    it('发布 / 同步 / 下架更新缓存；闸门取消不发请求', async () => {
         const store = useTeamCommunityStore();
         await store.loadPublication('t1');
         expect(store.publications['t1']).toBeNull();
@@ -290,5 +372,24 @@ describe('发布管理', () => {
         store.forgetTeam('t1');
         expect(store.publicationLoaded['t1']).toBeUndefined();
         expect(store.publications['t1']).toBeUndefined();
+    });
+
+    it('在途 GET 的迟到响应不覆盖刚写入的发布结果', async () => {
+        const store = useTeamCommunityStore();
+        const gate = deferred<typeof pubState>();
+        ctrl.getPublication.mockReturnValue(gate.promise);
+
+        const pending = store.loadPublication('t1');
+        // GET 挂起期间用户点了发布（POST 成功 → setPublication 自增代数）
+        await store.publish('t1');
+        expect(store.publications['t1']?.contentUpdatedAt).toBe('b');
+
+        // 迟到的 GET 返回旧数据，不能写回
+        gate.resolve({ ...pubState, contentUpdatedAt: 'old', status: 'draft' });
+        await pending;
+
+        expect(store.publications['t1']?.status).toBe('listed');
+        expect(store.publications['t1']?.contentUpdatedAt).toBe('b');
+        expect(store.publicationLoading['t1']).toBeUndefined();
     });
 });

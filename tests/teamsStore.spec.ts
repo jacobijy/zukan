@@ -407,3 +407,43 @@ describe('列表缩略图预取', () => {
         expect(store.previews).toEqual({});
     });
 });
+
+describe('账号域重置', () => {
+    it('resetAccountState 清空摘要 / 预览 / 登录态 / 编辑态', async () => {
+        const store = useTeamsStore();
+        ctrl.list.mockResolvedValue([teamSummary('t1')]);
+        ctrl.get.mockResolvedValue(teamDetail('t1'));
+        await store.load();
+        await store.prefetchPreviews();
+        store.beginCreate('新队');
+        store.setName('改名');
+        expect(store.summaries).toHaveLength(1);
+        expect(Object.keys(store.previews)).toHaveLength(1);
+
+        store.resetAccountState();
+
+        expect(store.summaries).toEqual([]);
+        expect(store.listLoaded).toBe(false);
+        expect(store.listLoading).toBe(false);
+        expect(store.needsLogin).toBe(false);
+        expect(store.previews).toEqual({});
+        expect(store.currentId).toBeNull();
+        expect(store.draftName).toBe('');
+        expect(store.draft.payload.members).toEqual([]);
+    });
+
+    it('换号前发出的列表响应不写回', async () => {
+        const store = useTeamsStore();
+        const gate = deferred<ReturnType<typeof teamSummary>[]>();
+        ctrl.list.mockReturnValue(gate.promise);
+
+        const pending = store.load();
+        store.resetAccountState();
+        gate.resolve([teamSummary('old')]);
+        await pending;
+
+        expect(store.summaries).toEqual([]);
+        expect(store.listLoaded).toBe(false);
+        expect(store.listLoading).toBe(false);
+    });
+});

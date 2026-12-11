@@ -480,6 +480,53 @@ describe('列表缩略图预取', () => {
     });
 });
 
+describe('账号域重置', () => {
+    it('清空云端摘要 / 预览 / 编辑态，保留本机 local-* 草稿', async () => {
+        const store = newStore();
+        // 一条本机草稿
+        store.beginCreate('本机草稿');
+        store.replacePayload(payload());
+        store.saveDraft();
+        expect(store.drafts).toHaveLength(1);
+
+        // 云端摘要与预览
+        ctrl.list.mockResolvedValue([summary('srv-1')]);
+        ctrl.get.mockResolvedValue(full('srv-1', '云端'));
+        await store.load();
+        await store.prefetchPreviews();
+        store.beginCreate('编辑中');
+        expect(store.cloudSummaries).toHaveLength(1);
+        expect(Object.keys(store.previews)).toHaveLength(1);
+
+        store.resetAccountState();
+
+        expect(store.cloudSummaries).toEqual([]);
+        expect(store.needsLogin).toBe(false);
+        expect(store.previews).toEqual({});
+        expect(store.currentId).toBeNull();
+        expect(store.draftName).toBe('');
+        expect(store.draftPayload).toBeNull();
+        // 本机草稿保留，且仍在记录视图中
+        expect(store.drafts).toHaveLength(1);
+        expect(store.records.map((r) => r.sync)).toEqual(['local']);
+    });
+
+    it('换号前发出的云端列表响应不写回', async () => {
+        const store = newStore();
+        const gate = deferred<ReturnType<typeof summary>[]>();
+        ctrl.list.mockReturnValue(gate.promise);
+
+        const pending = store.load();
+        store.resetAccountState();
+        gate.resolve([summary('old')]);
+        await pending;
+
+        expect(store.cloudSummaries).toEqual([]);
+        // reset 后 listLoaded=false，不会把旧账号列表当成已加载
+        expect(store.needsLogin).toBe(false);
+    });
+});
+
 describe('resolvePayload（跨栏目读取单条模板）', () => {
     it('本地草稿：直接返回克隆，不改当前编辑态', async () => {
         const store = newStore();
