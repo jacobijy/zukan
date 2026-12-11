@@ -121,8 +121,10 @@ const group = ref<ScenarioGroup | ''>('');
 const verdict = ref<Verdict | ''>('');
 const page = ref(1);
 
-/** 运行序号：取消 / 重跑后旧循环的输出不得覆盖新状态 */
+/** 运行序号：重跑后旧循环的输出不得覆盖新状态（取消**不**自增） */
 let runToken = 0;
+/** 取消信号：只停止继续计算，runner 返回后仍写回已产出的 partial 结果 */
+let cancelRequested = false;
 
 const filtered = computed(() =>
     filterRows(rows.value, { query: query.value, group: group.value, verdict: verdict.value }),
@@ -138,13 +140,15 @@ watch(pages, (n) => {
 });
 
 function cancel(): void {
-    runToken += 1;
-    running.value = false;
+    // 只置取消信号，不作废本次运行：runner 会在下一个检查点停止并返回
+    // 已产出的 partial rows / anomalies / cancelled，下方 run() 照常写回。
+    cancelRequested = true;
 }
 
 async function run(): Promise<void> {
     if (running.value) return;
     const token = ++runToken;
+    cancelRequested = false;
 
     rows.value = [];
     anomalies.value = [];
@@ -164,7 +168,7 @@ async function run(): Promise<void> {
                 done.value = d;
                 planned.value = t;
             },
-            shouldCancel: () => token !== runToken,
+            shouldCancel: () => cancelRequested || token !== runToken,
         });
         if (token !== runToken) return;
 
