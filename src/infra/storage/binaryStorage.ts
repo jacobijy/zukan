@@ -30,7 +30,7 @@ let idbPromise: Promise<IDBDatabase> | null = null;
 
 function openIdb(): Promise<IDBDatabase> {
     if (idbPromise) return idbPromise;
-    idbPromise = new Promise<IDBDatabase>((resolve, reject) => {
+    const p = new Promise<IDBDatabase>((resolve, reject) => {
         const req = indexedDB.open(IDB_NAME, IDB_VERSION);
         req.onupgradeneeded = () => {
             const db = req.result;
@@ -40,8 +40,16 @@ function openIdb(): Promise<IDBDatabase> {
         };
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error);
+        // 被其它标签页阻塞时本次 open 不可用；释放记忆化，下次操作重开
+        req.onblocked = () => reject(new Error('IndexedDB 打开被阻塞'));
     });
-    return idbPromise;
+    idbPromise = p;
+    // 打开失败不能永久缓存 rejected promise —— 清掉引用，下一次操作重新 open。
+    // 只清「仍是本次 promise」的情况，避免误清后续重试建立的新连接。
+    p.catch(() => {
+        if (idbPromise === p) idbPromise = null;
+    });
+    return p;
 }
 
 function idbTx(mode: IDBTransactionMode): Promise<IDBObjectStore> {

@@ -46,6 +46,12 @@
                 <DexEmptyState v-if="loading" variant="loading" />
 
                 <DexEmptyState
+                    v-else-if="loadFailed"
+                    variant="load-failed"
+                    @action="loadDex"
+                />
+
+                <DexEmptyState
                     v-else-if="showFavoritesOnly"
                     variant="favorites-empty"
                     @action="toggleFavoritesView"
@@ -114,6 +120,7 @@ import { usePageSafeArea } from "@/composables/usePageSafeArea";
 import { usePokemonStore } from "@/store/pokemon";
 import { useI18n } from 'vue-i18n';
 import { authGate, LoginDismissedError } from "@/services/session/authGate";
+import { AssetReleaseUnavailableError, ensureReleaseReady } from "@/services/resources/assetRelease";
 import { debounce } from 'lodash-es';
 import { storeToRefs } from "pinia";
 import { computed, onMounted, ref, watch } from "vue";
@@ -144,16 +151,24 @@ const searchText = ref("");
  * 数据由 boot 预取 + 内存 LRU 缓存保证新鲜度，session 内无需重拉。
  */
 const loading = ref(pokemonStore.allPokemons.length === 0);
+/** 资源 release 未就绪 / 拉取失败：展示「加载失败 + 重试」，而不是静默空图鉴 */
+const loadFailed = ref(false);
 const isIndexCollapsed = ref(true);
 
 /** 虚拟列表的稳定 key —— 回收复用时下标会变，必须用 id */
 const pokemonKey = (item: IPokemonBaseModel) => item.id;
 
-onMounted(async () => {
-    // 切 tab 走 reLaunch 会重建页面；store 已有数据时跳过 fetch，
-    // 避免重跑 mergeBundleToModel（1351 对象分配）+ 全列表重渲染。
-    if (pokemonStore.allPokemons.length > 0) return;
+/**
+ * 加载图鉴数据：先等资源 release 就绪再首次 `fetchPokemon()`。
+ * 冷启动时 boot 与页面并行拉 `current.json`，ensureReleaseReady 去重共享；
+ * 离线且无持久 release 时进入可重试空态（登录取消仍静默）。
+ */
+async function loadDex(): Promise<void> {
+    loading.value = true;
+    loadFailed.value = false;
     try {
+        const release = await ensureReleaseReady();
+        if (!release) throw new AssetReleaseUnavailableError('data/release');
         await fetchPokemon();
     } catch (error) {
         if (error instanceof LoginDismissedError) {
@@ -161,10 +176,22 @@ onMounted(async () => {
             // 列表保持空态（loading 已在 finally 中关掉）。
             return;
         }
+        if (error instanceof AssetReleaseUnavailableError) {
+            console.warn('资源版本未就绪，展示可重试空态:', error);
+            loadFailed.value = true;
+            return;
+        }
         console.error("加载宝可梦数据失败:", error);
     } finally {
         loading.value = false;
     }
+}
+
+onMounted(async () => {
+    // 切 tab 走 reLaunch 会重建页面；store 已有数据时跳过 fetch，
+    // 避免重跑 mergeBundleToModel（1351 对象分配）+ 全列表重渲染。
+    if (pokemonStore.allPokemons.length > 0) return;
+    await loadDex();
 });
 
 /**
@@ -173,16 +200,7 @@ onMounted(async () => {
  */
 async function onLoginSuccess() {
     authGate.notifySuccess();
-    loading.value = true;
-    try {
-        await fetchPokemon();
-    } catch (error) {
-        if (!(error instanceof LoginDismissedError)) {
-            console.error("登录后加载宝可梦数据失败:", error);
-        }
-    } finally {
-        loading.value = false;
-    }
+    await loadDex();
 }
 
 const currentFilterTypes = ref<string[]>([]);

@@ -25,6 +25,8 @@ const zhHans = {
         deselectAll: '取消全选',
         deleteCount: '删除（{count}）',
         deletedCount: '已删除 {count} 项',
+        loadFailed: '加载失败',
+        retry: '重试',
     },
     tabs: {
         dex: '图鉴',
@@ -706,6 +708,8 @@ const en: typeof zhHans = {
         deselectAll: 'Deselect all',
         deleteCount: 'Delete ({count})',
         deletedCount: 'Deleted {count}',
+        loadFailed: 'Failed to load',
+        retry: 'Retry',
     },
     tabs: {
         dex: 'Pokédex',

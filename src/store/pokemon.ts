@@ -78,11 +78,18 @@ export const usePokemonStore = defineStore('pokemon', () => {
     // 获取指定世代的宝可梦数据（默认 gen-9，与启动预取同代）
     const fetchPokemon = async (genId: number = DEFAULT_GEN_ID) => {
         currentGenId.value = genId;
-        const data = await fetchPokemonList(genId, resolveNames());
+        const names = resolveNames();
+        const data = await fetchPokemonList(genId, names);
         allPokemons.value = data.map((p) => ({
             ...p,
             formattedId: padId(dexNumber(p)),
         }));
+        // 名称表在请求期间才就绪的竞态：watch(i18n.lookup) 触发时列表还是空的，
+        // 这次重映射落空；merge 完成后补一次（gen bundle 命中内存 LRU，零网络）。
+        // 递归一次后 names 必非 null，不会继续递归；代次已被切换则交给新一轮。
+        if (names === null && i18n.ready && currentGenId.value === genId) {
+            void fetchPokemon(genId);
+        }
     };
 
     // ── i18n 名称注入 ────────────────────────────────────────

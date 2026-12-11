@@ -13,7 +13,9 @@
  * - 网络错误 / 5xx：`fetchBinary` 内部重试 1 次
  * - 未登录 / token 失效：由 `getKey()` 内部恢复（自动 refresh 或弹登录层）；
  *   用户放弃登录时抛 `LoginDismissedError`，调用方静默降级
- * - 存储读损坏 / 解密失败 / 解码 fid 不匹配：删除该 key 缓存后重下重解一次
+ * - **只有解密 / 解码失败**（坏密文 / DEK 轮换 / schema drift）才删除该 key 缓存后
+ *   重下重解一次；网络、鉴权（含 `LoginDismissedError`）、release 未就绪原样抛出，
+ *   不删缓存 —— 否则关闭登录层会二次弹层、离线会误删可用缓存。
  *
  * ## 版本
  * 缓存 key 前缀 `fb:{release}` 里的 release 来自 `<assetBase>/data/current.json`
@@ -42,6 +44,7 @@ import {
 } from '@/infra/wasm';
 import { fetchBinary } from '@/services/http';
 import { getKey } from '@/services/session/key';
+import type { DekResponse } from '@/services/session';
 import { currentAssetRelease } from '@/services/resources/dataVersion';
 import { AssetReleaseUnavailableError, remoteDataUrlOrThrow } from '@/services/resources/assetRelease';
 import { pruneSpriteVersions } from '@/services/resources/spritePersist';
@@ -130,7 +133,19 @@ interface BundleSpec {
     relPath: string;
 }
 
-async function fetchDecrypted(spec: BundleSpec): Promise<Uint8Array> {
+/** 一份待解密的密文 + 其 DEK。 */
+interface CipherPayload {
+    bytes: Uint8Array;
+    dek: DekResponse['dek'];
+}
+
+/**
+ * 只负责**取到密文**：存储读取 / `getKey()` / 远端下载。
+ *
+ * 网络、鉴权（含 `LoginDismissedError`）、release 未就绪等错误从这里原样抛出 ——
+ * 它们不代表缓存坏了，调用方不得因此删缓存或重试。
+ */
+async function fetchCipher(spec: BundleSpec): Promise<CipherPayload> {
     // 1. 存储读取与「WASM + 密钥」并发启动 —— 三者互不依赖，串行会白等一个
     //    IDB 往返。
     const bytesPromise = binaryStorage.get(spec.cacheKey).catch((err) => {
@@ -157,13 +172,17 @@ async function fetchDecrypted(spec: BundleSpec): Promise<Uint8Array> {
         }
     }
 
-    // 4. 解密
-    return decryptZukan(bytes, dek);
+    return { bytes, dek };
+}
+
+/** 解密 + 解码；失败才说明缓存字节不可用（坏密文 / DEK 轮换 / schema drift）。 */
+function decryptAndDecode<T>(cipher: CipherPayload, decoder: (u8: Uint8Array) => T): T {
+    return decoder(decryptZukan(cipher.bytes, cipher.dek));
 }
 
 /**
- * 通用加载路径。dedup 通过 `inflight` map；解密/解码失败自动重试一次
- * （覆盖缓存过期 / schema drift）。
+ * 通用加载路径。dedup 通过 `inflight` map；**仅解密/解码失败**才删缓存并重下一次
+ * （覆盖缓存过期 / schema drift）。网络 / 鉴权 / release 错误直接抛，不删缓存。
  */
 async function loadBundle<T>(spec: BundleSpec, decoder: (u8: Uint8Array) => T): Promise<T> {
     // release 未就绪：一个缓存 / 网络请求都不发（key 也没法确定版本）
@@ -180,9 +199,9 @@ async function loadBundle<T>(spec: BundleSpec, decoder: (u8: Uint8Array) => T): 
     if (existing) return existing;
 
     const p = (async (): Promise<T> => {
+        const cipher = await fetchCipher(spec);
         try {
-            const decrypted = await fetchDecrypted(spec);
-            return decoder(decrypted);
+            return decryptAndDecode(cipher, decoder);
         } catch (err) {
             // 缓存字节可能已过期（DEK 轮换 / schema drift）—— 清 key 后重下重解一次
             console.warn('[resourceManager] 首次解密/解码失败，尝试重下', spec.cacheKey, err);
@@ -191,8 +210,8 @@ async function loadBundle<T>(spec: BundleSpec, decoder: (u8: Uint8Array) => T): 
             } catch {
                 // ignore
             }
-            const decrypted = await fetchDecrypted(spec);
-            return decoder(decrypted);
+            const fresh = await fetchCipher(spec);
+            return decryptAndDecode(fresh, decoder);
         }
     })();
 

@@ -124,6 +124,12 @@ null / 抛 `AssetReleaseUnavailableError`，调用方不得回退旧路径。
 WASM：`initWasm()` 幂等；`decryptZukan(encrypted, dekHex)` 校验 magic → version==1 → nonce →
 AES-256-GCM 解密验 tag。数据 bundle 解密后按 fid 交 `decode*Bundle()`；图片直接 `new Blob([bytes], {type:'image/png'})`。
 
+**重试边界**：`resourceManager.loadBundle` 把「取密文」（`fetchCipher`：存储读取 + `getKey()` +
+远端下载）与「解密 / 解码」分开。只有**解密 / 解码失败**（坏密文 / DEK 轮换 / schema drift）
+才删除该 key 的持久化字节并重下一次；网络错误、鉴权错误（含用户关闭登录层的
+`LoginDismissedError`）、release 未就绪一律原样抛出，不删缓存。否则关掉登录层会二次弹层，
+离线时还会把仍然可用的缓存删掉。用例见 `tests/resourceManager.spec.ts`。
+
 ## 4. 资源清单
 
 ### 4.1 数据 bundle（`/data/<release>/fb/`）

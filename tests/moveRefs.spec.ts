@@ -5,9 +5,20 @@
  * 表的 enName 可能仅差空格 / 大小写 / 连字符，若只做精确相等，大量招式查不到而漏显示
  * 属性徽章。数据刻意覆盖物理 / 特殊 / 变化三种分类与不同属性。
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { buildMoveMetaIndex, normalize, resolveMoveMeta } from '@/services/meta';
 import type { MoveListRow } from '@/services/pokemon/archive';
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const refsCtrl = vi.hoisted<Record<string, any>>(() => ({}));
+
+vi.mock('@/services/resources/resourceManager', () => ({
+    resourceManager: { getI18nNames: (...a: unknown[]) => refsCtrl.getI18nNames(...a) },
+}));
+
+vi.mock('@/services/pokemon/archive', () => ({
+    loadMoveList: (...a: unknown[]) => refsCtrl.loadMoveList(...a),
+}));
 
 /** 造一条招式列表行（只填本测试关心字段） */
 function move(id: number, typeId: number, damageClassId: number): MoveListRow {
@@ -76,5 +87,41 @@ describe('meta moveRefs · buildMoveMetaIndex', () => {
 describe('meta moveRefs · resolveMoveMeta', () => {
     it('ensureMoveRefs 完成前 / 查无返回 undefined（不触发资源加载）', () => {
         expect(resolveMoveMeta('Double-Edge')).toBeUndefined();
+    });
+});
+
+describe('meta moveRefs · ensureMoveRefs 失败重试', () => {
+    const namesBundle = (moves: { id: number; name: string }[]) => ({
+        species: [],
+        forms: [],
+        moves,
+        abilities: [],
+        items: [],
+        types: [],
+        natures: [],
+        stats: [],
+        eggGroups: [],
+        regions: [],
+        versions: [],
+        moveAilments: [],
+        evolutionTriggers: [],
+        moveDamageClasses: [],
+        moveTargets: [],
+    });
+
+    it('首次加载失败后清掉缓存的 rejected promise，第二次可成功', async () => {
+        vi.resetModules();
+        refsCtrl.getI18nNames = vi
+            .fn()
+            .mockRejectedValueOnce(new Error('offline'))
+            .mockResolvedValueOnce(namesBundle([{ id: 2, name: 'Double-Edge' }]));
+        refsCtrl.loadMoveList = vi.fn().mockResolvedValue([move(2, 2, 2)]);
+
+        const mod = await import('@/services/meta/moveRefs');
+
+        await expect(mod.ensureMoveRefs()).rejects.toThrow('offline');
+        await expect(mod.ensureMoveRefs()).resolves.toBeUndefined();
+        expect(refsCtrl.getI18nNames).toHaveBeenCalledTimes(2);
+        expect(mod.resolveMoveMeta('Double-Edge')).toEqual({ typeId: 2, damageClassId: 2 });
     });
 });

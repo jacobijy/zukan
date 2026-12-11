@@ -5,6 +5,12 @@
         <text class="text-sm font-black tracking-[0.18em]">{{ t('dex.empty.loading') }}</text>
     </view>
 
+    <!-- 加载失败（资源 release 未就绪 / 拉取失败）：提供重试 -->
+    <view v-else-if="variant === 'load-failed'" class="empty-card mx-auto max-w-[560px] px-8 py-14 text-center">
+        <text class="block text-xl font-black tracking-[-0.03em] text-[#24262b]">{{ t('common.loadFailed') }}</text>
+        <button class="panel-button mt-6 rounded-full bg-[#24262b] px-6 py-3 text-sm font-black text-white shadow-[0_14px_30px_rgba(48,55,72,0.22)] active:scale-95" @click="emit('action')">{{ t('common.retry') }}</button>
+    </view>
+
     <!-- 收藏夹为空 -->
     <view v-else-if="variant === 'favorites-empty'" class="empty-card mx-auto max-w-[560px] px-8 py-14 text-center">
         <view class="mx-auto mb-5 flex h-24 w-24 items-center justify-center rounded-[32px] bg-[#fff1b8] text-[#c58a17] shadow-[inset_0_0_0_1px_rgba(255,255,255,0.72),0_18px_34px_rgba(114,83,27,0.15)]">
@@ -35,7 +41,7 @@ import { glyph } from '@/components/icon/glyphs';
 import { useI18n } from 'vue-i18n';
 const { t } = useI18n();
 defineProps<{
-    variant: 'loading' | 'favorites-empty' | 'no-match';
+    variant: 'loading' | 'load-failed' | 'favorites-empty' | 'no-match';
 }>();
 
 /** loading 态没有按钮，不会触发 */

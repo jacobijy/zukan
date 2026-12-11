@@ -129,3 +129,40 @@ describe('release 未就绪', () => {
         expect(mod.appImage('default.png')).toBe('https://assets.test/app/img/default.png');
     });
 });
+
+describe('ensureReleaseReady', () => {
+    it('已有 release 直接返回，不发请求', async () => {
+        kv.set(STORAGE_KEY, 'rel-old');
+        const mod = await freshModule();
+
+        await expect(mod.ensureReleaseReady()).resolves.toBe('rel-old');
+        expect(fetchAssetJson).not.toHaveBeenCalled();
+    });
+
+    it('无 release 时拉取一次；并发调用共享同一请求', async () => {
+        let resolve!: (v: unknown) => void;
+        fetchAssetJson.mockReturnValue(new Promise((r) => (resolve = r)));
+        const mod = await freshModule();
+
+        const a = mod.ensureReleaseReady();
+        const b = mod.ensureReleaseReady();
+        resolve({ release: 'rel-a' });
+
+        await expect(a).resolves.toBe('rel-a');
+        await expect(b).resolves.toBe('rel-a');
+        expect(fetchAssetJson).toHaveBeenCalledTimes(1);
+        expect(mod.getAssetRelease()).toBe('rel-a');
+    });
+
+    it('失败返回 null 后清记忆化，下次调用可重试', async () => {
+        fetchAssetJson.mockRejectedValueOnce(new Error('offline'));
+        const mod = await freshModule();
+
+        await expect(mod.ensureReleaseReady()).resolves.toBeNull();
+        expect(fetchAssetJson).toHaveBeenCalledTimes(1);
+
+        fetchAssetJson.mockResolvedValueOnce({ release: 'rel-b' });
+        await expect(mod.ensureReleaseReady()).resolves.toBe('rel-b');
+        expect(fetchAssetJson).toHaveBeenCalledTimes(2);
+    });
+});

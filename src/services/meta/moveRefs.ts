@@ -54,9 +54,16 @@ async function loadIndex(): Promise<Map<string, MoveMetaLookup>> {
     return index;
 }
 
-/** 确保反查索引就绪（module 单例，并发共享同一次 promise）。 */
+/** 确保反查索引就绪（module 单例，并发共享同一次 promise；失败后允许下次重试）。 */
 export function ensureMoveRefs(): Promise<void> {
-    if (!indexPromise) indexPromise = loadIndex();
+    if (!indexPromise) {
+        const p = loadIndex();
+        indexPromise = p;
+        // 失败不能永久缓存 rejected promise：清掉引用，下次调用重新加载。
+        p.catch(() => {
+            if (indexPromise === p) indexPromise = null;
+        });
+    }
     return indexPromise.then(() => undefined);
 }
 

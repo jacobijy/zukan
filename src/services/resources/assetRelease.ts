@@ -72,6 +72,26 @@ async function doLoad(): Promise<string | null> {
     }
 }
 
+let readyPromise: Promise<string | null> | null = null;
+
+/**
+ * 页面启动前「release 就绪」入口：已有 release 直接返回；否则拉取一次。
+ *
+ * - 并发调用共享同一 promise（与 `loadAssetRelease` 的 inflight 去重叠加）。
+ * - 拉取失败（返回 null，如首启离线）时**清掉记忆化**，允许下一次页面挂载再试一次；
+ *   不在每个 bundle 请求里重试。
+ */
+export function ensureReleaseReady(): Promise<string | null> {
+    const release = currentAssetRelease();
+    if (release) return Promise.resolve(release);
+    if (readyPromise) return readyPromise;
+    readyPromise = loadAssetRelease().then((value) => {
+        if (!value) readyPromise = null;
+        return value;
+    });
+    return readyPromise;
+}
+
 function join(path: string): string {
     return `${ASSET_BASE}/${path.replace(/^\/+/, '')}`;
 }
