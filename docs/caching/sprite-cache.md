@@ -5,9 +5,9 @@
 
 | 种类 | 远端密文 | 内存 Blob URL | 跨刷新密文 |
 |------|----------|---------------|------------|
-| 宝可梦立绘 pokemon | `/data/<release>/pokemon/<id>/<variant>.bin` | `spriteCache.ts`（**320** 条，约 20–30 MB） | `spritePersist.ts`（前缀 `sprite:`，预算 60 MB） |
+| 宝可梦立绘 pokemon | `/data/<release>/pokemon/<id>/<variant>.bin` | `spriteCache.ts`（**320** 条，约 20–30 MB） | `spritePersist.ts`（前缀 `sprite:`，预算 fs 40 MB / IDB 200 MB） |
 | 道具图标 item | `/data/<release>/items/<id>.bin`（扁平、无 variant） | `itemImage.ts`（200 条） | `itemImage.ts`（前缀 `item-img:`，预算 8 MB） |
-| 对战图标 battle（已接入：道具） | `/data/<release>/battle/<season>/icons/<cat>/<key>.bin`（**字符串键**、赛季版本化、无 variant） | `battleImage.ts` | 同实例（前缀 `battle-img:s<season>:`） |
+| 对战图标 battle（已接入：道具） | `/data/<release>/battle/<season>/icons/<cat>/<key>.bin`（**字符串键**、赛季版本化、无 variant） | `battleImage.ts` | 同实例（前缀 `battle-img:s<season>:`，预算 20 MB） |
 
 > sprite 是 320 而非 200：渐进式加载让一张卡最多占两个 key（低清 preview + 高清），
 > 详见下文「渐进式两段加载」。
@@ -23,7 +23,8 @@
 - `imageCache.ts` — `createImageCache(spec, persist, opts)`：限流调度 + 引用计数 +
   内存 LRU + 离屏取消。每种类一个实例，LRU / 任务队列 / 并发槽互不影响。
 - `imagePersist.ts` — `createImagePersist(spec, maxBytes, store?, protectedIdMax?)`：密文持久化。
-  H5 用 IDB（默认 `store`），小程序 / App 注入 `fsStorage`（见 [./fs-backend-plan.md](./fs-backend-plan.md)）。
+  H5 用 IDB（默认 `store`），小程序 / App 指定种类注入 `fsStorage`（`ImageKindSpec.fsBackend`，
+  目前仅 sprite；方案沿革见 [../archive/fs-backend-plan.archived.md](../archive/fs-backend-plan.archived.md)）。
   每种类独立索引 / 预算 / 对账状态，**道具图不挤占 sprite 的 60MB 配额**。
 - `imageKind.ts` — `IMAGE_KINDS.pokemon` / `.item`：release 相对路径函数（`remoteRelPath`）、MIME 兜底
   （解密后按字节嗅探真实格式，`spec.mime` 只在嗅探失败时用；详见 `imageMime.ts`）、
@@ -77,7 +78,7 @@
 
 引擎 key = `<kind>:<id>/<variant>`（item 的 variant 恒为占位串 `icon`），值是 `{ url, refs }`。
 C1-A 的 hash 段已随清单退役：整包失效由 release 承担（见
-[./sprite-invalidation-c1.md](./sprite-invalidation-c1.md)）。
+[../archive/sprite-invalidation-c1.archived.md](../archive/sprite-invalidation-c1.archived.md)）。
 
 1. **限流 4 并发**。不限流时几十个请求同时丢给浏览器，浏览器 FIFO 排队，当前视口排在已划过去的行后面。
    （H5 单域 6 连接，留余量给 FB bundle；解密是主线程 WASM。）
@@ -149,9 +150,11 @@ deps 就能覆盖全部分支（`tests/spriteLoader.spec.ts`）。
 1. **落盘的是 ZKDX 密文，不是解密后的图片。** 存明文等于把加密资源以可直接使用的形式留在用户磁盘，
    加密链路白做。
 2. **dev 内存后端全程 no-op；其余平台按后端启用。** H5 走 IDB（默认 `binaryStorage`）；
-   小程序 / App 注入 `fsStorage`（`USER_DATA_PATH` 存密文，200MB 额度、与本地缓存共享、
+   小程序 / App 指定种类注入 `fsStorage`（`USER_DATA_PATH` 存密文，200MB 额度、与本地缓存共享、
    不占 storage 的 10MB）。`uniStorage`（10MB）不存图片 —— 否则把 FB 主数据顶出配额。
-   见 [./fs-backend-plan.md](./fs-backend-plan.md)。
+   fs 后端按 `hasFileSystemBackend()` **运行时**分发（不在模块加载期定型），
+   淘汰按索引插入序 FIFO（不用文件 mtime），预算 / 保护集见 `cacheConfig.ts`。
+   方案沿革见 [../archive/fs-backend-plan.archived.md](../archive/fs-backend-plan.archived.md)。
 3. **索引（uni storage）与数据（IDB）是两条独立写入，必然短暂不一致**，两个方向都要自愈：
    - 索引有 / 数据无 → 按 miss 走网络并摘掉幽灵索引项；
    - 数据有 / 索引无 → 开局 `reconcile()` 对账删孤儿。
@@ -160,8 +163,9 @@ deps 就能覆盖全部分支（`tests/spriteLoader.spec.ts`）。
    **各清各的前缀**，与 FB bundle 同一 release 同步失效）。
 
 按插入序 FIFO 淘汰（LRU 每次命中要回写索引，多一次 IDB 往返，不值），索引落盘带 500ms 防抖。
-**保护集**：fs 后端下 id ≤ `CACHE_CONFIG.protectedIdMax`（默认 100）的图鉴优先保留，
-非保护项删完仍超预算才回落删保护项（H5 按 0 关）。预算与保护集集中配置见 `cacheConfig.ts`。
+**保护集**：id ≤ `CACHE_CONFIG.protectedIdMax`（默认 100）的图鉴优先保留，
+非保护项删完仍超预算才回落删保护项。预算与保护集集中配置见 `cacheConfig.ts`；
+sprite 的预算按后端取（fs 40MB / IDB 200MB），保护集两个后端都生效。
 磁盘 key 形如 `<root><release>:<id>[/<variant>]`（如 `sprite:20261126T0830Z-a1b2c3:25/home`）；
 索引 key sprite 为 `zukan_sprite_index`、item 为 `zukan_item_img_index`。
 图片 URL 为 `<ASSET_BASE>/data/<release>/...`，release 变化即换 URL；不再有 `?v=hash` 或签名参数。

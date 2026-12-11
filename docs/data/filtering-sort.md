@@ -47,7 +47,7 @@ VirtualGrid 定高虚拟化                DOM 只留视口附近
   `confirmLogin()`（未登录弹「是否去登录」确认框 → 登录框，任一步取消则静默、什么都不做），
   再乐观更新内存 + `POST/DELETE /favorites`，请求失败回滚内存。
 - 「仅收藏」仍是筛选条件之一，和属性/搜索/世代叠加，读内存中的 favorites；未登录时为空。
-- 行为用例见 `tests/favorites.spec.ts`（已无本地存储 / 旧格式迁移用例）。
+- 行为用例见 `tests/favorites.spec.ts`（服务端拉取、脏数据过滤、乐观更新与失败回滚、登出清空）。
 
 ## 默认世代
 

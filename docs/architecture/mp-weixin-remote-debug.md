@@ -42,7 +42,7 @@ pnpm dev:mp-weixin
 ```
 
 它会先 `copy-wasm`，然后持续编译到 `dist/dev/mp-weixin`，**保存源码即增量重建**。
-dev 产物不压缩、也不跑 slim（开发者工具开发期不卡 2MB）。
+dev 产物不压缩（开发者工具开发期不卡 2MB）。
 
 如果要让 watch 在后台常驻（比如开远程同步会话、不想占着前台终端），用：
 
@@ -273,5 +273,5 @@ py -3 scripts\remote-debug\pull.py --target mp-weixin
 
 - 开微信开发者工具「安全模式 CLI/HTTP 端口」，可在同步完成后由脚本自动触发
   「自动预览 / 真机调试 / 上传」（Mac 上用自带 `cli`，或从 Linux `ssh` 过去调）。
-- 要发布版而非调试版：Linux 跑 `pnpm build:mp-weixin`（含 slim），同步
+- 要发布版而非调试版：Linux 跑 `pnpm build:mp-weixin`，同步
   `dist/build/mp-weixin` 同一路径，工具里点「上传」。

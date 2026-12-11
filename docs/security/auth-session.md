@@ -8,13 +8,15 @@
 ## `getKey()` 是唯一入口
 
 全 app 拿 DEK 只通过 `src/services/session/key.ts::getKey()`。调用点共 3 类
-（`boot.ts`、`resourceManager`、加密图片引擎 `imageCache`——后者同时服务 sprite 与道具图标），
-CDN 403 重签时各再调一次。
+（`boot.ts`、`resourceManager`、加密图片引擎 `imageCache`——后者同时服务 sprite、道具图标与对战图标）。
+
+`/api/v1/zukan/key` 是**公开端点**：匿名请求即可拿到 DEK（游客也能看加密图片），
+本地有 access token 时会附带 Bearer。因此下面的 401 恢复只在「带了失效 token」时触发。
 
 职责：
 - **内存缓存 + 并发去重**：`keyCache` 命中直接返回；并发调用共享同一个 `keyPromise`。
 - **401 恢复集中在这里**，不散在调用点（否则同样分支重复 6 遍且容易漏）。
-- `clearKeyCache()` 在登出 / DEK 轮换 / CDN 403 重签路径调用。
+- `clearKeyCache()` 在登出 / DEK 轮换路径调用。
 
 ### 401 恢复决策树
 
@@ -43,7 +45,7 @@ CDN 403 重签时各再调一次。
 
 ## `authGate` 是模块级单例
 
-`authGate.ts` 负责登录弹层去重 —— 6 个 getKey 调用点不会各开一个弹窗。
+`authGate.ts` 负责登录弹层去重 —— 3 个 getKey 调用点不会各开一个弹窗。
 
 它**故意不是 Pinia store**：store 会依赖 session，反过来 session 又要触发 store 动作，
 形成 `store ⇄ session` 循环依赖。模块单例没有这个问题。
@@ -68,7 +70,7 @@ CDN 403 重签时各再调一次。
   （`auth.loginRequiredTitle` / `loginRequiredContent` / `goLogin`）。
 - 弹的仍是同一个全局 `LoginModal`（`authGate.visible` 单例），因此**触发所在页面必须挂载
   `LoginModal`**，并把 `@success` 接到 `authGate.notifySuccess()`（index、mine、detail、
-  teams 两页、templates 两页均已挂）。
+  teams 两页、templates 两页、community 详情页等均已挂）。
 - 登录成功后的数据刷新：收藏由 `LoginModal` 统一 `loadFavorites(true)`（覆盖表单 / 注册 /
   第三方登录及所有挂载页）；teams / templates 各自在页面 `@success` 里 `load(true)`。
 

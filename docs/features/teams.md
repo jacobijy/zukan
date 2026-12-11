@@ -89,4 +89,4 @@
   名字 1–50、payload ≤32KiB）。
 - 成员选项：`member-options.ts`（形态 abilityEntries → 特性 id；`loadMovesForPokemon` 去重）。
 - 热门配置：`popular.ts` —— `link` 反查 slug + meta config + 英文名反查 id（en names bundle）。
-- 登录：`authGate.requireLogin()`，`LoginDismissedError` 静默中止；两页各挂 `LoginModal`。
+- 登录：写操作统一 `confirmLogin()`，取消 / 登录层关闭时静默中止（`LoginDismissedError`）；两页各挂 `LoginModal`。

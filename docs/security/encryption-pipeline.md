@@ -13,7 +13,7 @@
 运行时后端 `ServeDir` 原样分发密文（不解密），前端用 **WASM** 运行时解密。
 - 数据是 **FlatBuffers bundle**（多种 fid，见第 4 节）。
 - 图片是加密后的 **PNG 字节**，解密后包成 Blob URL 喂 `<image>`。
-- 解密所需 **DEK** 走鉴权接口 `/api/v1/zukan/key` 下发；密文本身公开分发（加密即保护）。
+- 解密所需 **DEK** 走公开接口 `/api/v1/zukan/key` 下发（匿名可取）；密文本身公开分发（加密即保护）。
 
 ## 1. ZKDX 文件格式
 
@@ -98,7 +98,9 @@ Makefile 从 `.env` 取；`ZUKAN_DEK_VERSION` 只打印提示，**不写进文�
 
 ### 2.2 密钥下发
 
-`GET /api/v1/zukan/key`（需鉴权）→ `{ "dek": "<64 hex>", "dek_version": N, "algorithm": "AES-256-GCM" }`。
+`GET /api/v1/zukan/key`（**公开端点**，匿名可访问）→ `{ "dek": "<64 hex>", "dek_version": N, "algorithm": "AES-256-GCM" }`。
+本地有有效 access token 时客户端会附带 `Authorization`，但没有 token 也能拿到 DEK ——
+对战图标等资源因此对游客开放。只有携带的 token 失效时后端才回 401，触发 401 恢复。
 
 `version` / `dek_version` 只用于解密校验，**不参与**资源路径或缓存 key。
 **不存在逐请求签名**：`CdnToken` / `buildCdnUrl` 已随资产域接入退役，后端不再下发 `cdn` 对象。
@@ -135,7 +137,7 @@ AES-256-GCM 解密验 tag。数据 bundle 解密后按 fid 交 `decode*Bundle()`
 | `pokemon_moves/special/vg-NN.bin` | `PMSB` | 同上 | 独立表，不合并 common（kind=2） |
 | `moves_data/common.bin` | `MDAT` | `decodeMovesDataBundle` | 招式定义（moves + 4 张关联表） |
 | `moves_data/vg-NN.bin` | `MDAT` | 同上 | 该版本组招式覆写（仅 moves 表） |
-| `evolution.bin` | `EVO1` | `decodeEvolutionBundle`（**待前端接入**） | 全代进化树（species/edges/details），结构见 [../data/bundle-decode.md](../data/bundle-decode.md#evo1-进化树-evolutionbundle) |
+| `evolution.bin` | `EVO1` | `decodeEvolutionBundle` | 全代进化树（species/edges/details），详情页经 `services/pokemon/evolution.ts` 接入，结构见 [../data/bundle-decode.md](../data/bundle-decode.md#evo1-进化树-evolutionbundle) |
 | `i18n/<lang>/names.bin` | `PKNM` | `decodeI18nNamesBundle` | 单语言名称组整包（33 张短文本表），见 [../i18n/i18n-bundle.md](../i18n/i18n-bundle.md) |
 | `i18n/<lang>/flavor/<family>-sNN.bin` | `PKFL` | `decodeI18nFlavorBundle`（复用） | 描述组**按族 × 档分片**，每片自含 `text_pool`、无损保留全版本 |
 | `i18n/<lang>/flavor/effects.bin` | `PKFL` | 同左 | 特性/招式机制效果（`ProseRef`，无版本；仅 en/fr/de 有数据） |
@@ -322,26 +324,31 @@ du -sch */versions 2>/dev/null | tail -1
 > （旧表 `1=pretty-wing`，实际 `pretty-wing` 是 612、`1` 是 `master-ball`）。现已改为 `items.csv`
 > 真实 id。若本地缓存里有旧编号道具图，属错误命名，清缓存即可。
 
-### 4.6 对战图标（`/data/<release>/battle/<season>/icons/`）
+### 4.6 对战图标（运行时路径 `/data/<release>/battle/<season>/icons/`）
 
 对战使用率页的 Champions 图标走 **ZKDX 加密 + 按赛季版本化**，与上文图鉴图标共用同一
 DEK / ZKDX / WASM，但**文件名键是字符串**（slug / 显示名），不是数字 id。构建由
 `tools/battledata/icons.py` 归集、`make encrypt-battle` 加密。
 
-| 类别 | 远端路径 | 文件名键 | 数量 | 尺寸 |
+| 类别 | 前端请求路径 | 文件名键 | 数量 | 尺寸 |
 |------|----------|-----------|------|------|
 | 精灵 | `…/battle/<season>/icons/pokemon/<slug>.bin` | Showdown slug（基础 + 87 战斗形态） | 350 | 128 |
-| 属性 | `…/icons/types/<type>.bin` | 属性英文名**小写** | 18 | 64 |
-| 道具 | `…/icons/items/<name>.bin` | 道具**英文显示名**（= rows `item.name`，含空格，`encodeURIComponent`） | 159 | 40 |
-| 形态清单 | **明文** `/battle/icons/forms.json` | baseSlug → `[{slug, en}]` | 80 基础 | — |
+| 属性 | `…/battle/<season>/icons/types/<type>.bin` | 属性英文名**小写** | 18 | 64 |
+| 道具 | `…/battle/<season>/icons/items/<name>.bin` | 道具**英文显示名**（= rows `item.name`，含空格，`encodeURIComponent`） | 159 | 40 |
+| 形态清单 | **明文** `/battle/icons/forms.json`（后端已产出，前端尚未接入） | baseSlug → `[{slug, en}]` | 80 基础 | — |
 
+- **前端当前仍把图标放在 release 子树下请求**：`battleImage.ts` 的
+  `remoteRelPath` 返回 `battle/<season>/icons/<cat>/<key>.bin`，由 `remoteDataUrl`
+  拼成 `/data/<release>/battle/<season>/icons/...`。资产域已把这条路径重写到按赛季
+  产出的 `/battle/icons/<season>/...`（`season` 即版本，1 小时缓存），前端改为直拼
+  赛季路径的迁移尚未接入。
 - **版本化 + immutable**：`<season>` 取对战 `meta.json` 的 `season`（如 `M6`）；图标只在赛季
-  更新 / 新增精灵时变，故走 `/data/<release>` 的 `immutable`；换赛季或发布新 release 即换路径、天然失效。
-  **不**用每日变化的 `dataVersion`（否则缓存天天作废）。
+  更新 / 新增精灵时变，换赛季即换路径。**不**用每日变化的 `dataVersion`
+  （否则缓存天天作废）。
 - **公开可见**：密文无鉴权可拉（加密即保护），DEK 同样由公开接口 `/zukan/key` 下发；匿名即可
   拿到 DEK 正常出图（数据 JSON / forms.json 亦明文公开）。
 - 与图鉴道具图标（§4.5，PokeAPI 数字 id）的区别：这套是**扁平、字符串键、版本化**；前端加密
-  图片引擎需把资源标识从 `number` 泛化到 `string`。完整用法见
+  图片引擎已把资源标识从 `number` 泛化到 `string`。完整用法见
   [../data/battle-usage.md](../data/battle-usage.md)。
 
 ## 5. 三套 id 空间
@@ -356,8 +363,9 @@ DEK / ZKDX / WASM，但**文件名键是字符串**（slug / 显示名），不�
 ### 6.0 先用探测器（dev-only）
 
 上面这几节的手工动作（curl 看状态码 → 核 `5a4b4458 01` 头 → 手动解密看是不是图）
-已经做成页面：**我的 → 开发者工具**（`pages/devtools/devtools`）。页壳顶部两个 tab
-切两个工具：**资源探测器**（本节）与**文本浏览**（6.0.1）。
+已经做成页面：**我的 → 开发者工具**（`pages/devtools/devtools`）。页壳顶部三个 tab
+切换工具：**资源探测器**（本节）、**文本浏览**（6.0.1）与**伤害矩阵**（计算引擎倍率核对，
+见 [../features/calc-engine.md](../features/calc-engine.md)「开发者工具：伤害矩阵」）。
 
 探测器填 kind + id + variant（或裸路径）即可看到密文/明文字节数、`FORMAT_VERSION`、
 明文魔数判定、下载与解密耗时，以及解出来的图。pokemon 还能一键扫全部 10 个 variant，
@@ -368,12 +376,12 @@ DEK / ZKDX / WASM，但**文件名键是字符串**（slug / 显示名），不�
 | | 应用层（`spriteLoader` / `useEncryptedImage`） | 探测器 |
 |---|---|---|
 | 404 | 走回落链，preview 的 404 连日志都不打 | 单独报 `missing`，不回落 |
-| 403 | 自动清 key 重签重下一次 | 单独报 `forbidden`，**不重试** |
+| 403 | 不特殊处理（签名已退役；403 属网关/权限配置异常） | 单独报 `forbidden`，**不重试** |
 | 缓存 | 内存 LRU → IDB 密文 → 网络，还读可用性记录 | **一律绕开**，只看服务端此刻返回什么 |
 | 网络错误 | `fetchBinary` 默认重试一次 | `retries: 0` |
 
 **仅 dev 可用**：门禁是 `import.meta.env.DEV`（`src/services/devtools/enabled.ts`），
-两个实现体都靠动态 import，正式构建里 Rollup 把分包丢掉 —— 页壳仍在 `pages.json` 里
+三个实现体都靠动态 import，正式构建里 Rollup 把分包丢掉 —— 页壳仍在 `pages.json` 里
 （静态 JSON 无法条件注册），但只渲染一句「未启用」。核对方式：
 `pnpm build:h5 && grep -rl "probeAsset\|DevAssetInspector\|DevTextBrowser" dist/build/h5`
 应无命中。
@@ -438,7 +446,7 @@ memory LRU 里塞条目，可能挤掉 app 正在用的 bundle —— 浏览一�
 1. Network 看请求的 pokemon id、variant。**渐进式加载下一张卡有两个请求**：
    先 `front`（preview，约 2 KB）再 `home`（高清）；只看到 front 说明高清还在跑或全 404。
 2. 状态码：**404** → 对照 4.3 缺口表；不在表里且整条链（home/artwork/front）都 404，
-   查 `encrypt-assets` 是否跑过。**403** → CDN 签名过期（自动清 key 重签重下一次）；
+   查 `encrypt-assets` 是否跑过。**403** → 网关 / 资产域权限配置异常（逐请求签名已退役）；
    **200 但解密抛错** → 见 6.2。
 3. 控制台 `无资源` = 整条回落链都 404，正常；`解密失败` = 真错误。
    注意 preview 的 404 是**静默**的（不打日志），如 10301 无 front —— 不是 bug。
@@ -497,7 +505,7 @@ memory LRU 里塞条目，可能挤掉 app 正在用的 bundle —— 浏览一�
 ## 8. 关键文件索引
 
 **前端**：`src/infra/wasm/src/crypto.rs`、`src/infra/wasm/index.ts`、
-`src/services/http/binaryRequest.ts`、`src/services/resources/cdn.ts`、
+`src/services/http/binaryRequest.ts`、`src/services/resources/assetRelease.ts`、
 `src/services/session/{key,authGate}.ts`、`src/services/resources/{resourceManager,dataVersion,spriteCache,spritePersist}.ts`、
 `src/services/resources/spriteLoader.ts`（preview + 回落链编排）、
 `src/services/resources/spriteAvailability.ts`（回落落点的按版本本地记录）、

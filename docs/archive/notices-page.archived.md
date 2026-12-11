@@ -1,8 +1,12 @@
-# 官方公告页（资料中心「资讯」栏目）
+# 官方公告页（资料中心「资讯」栏目，已归档）
+
+> **已归档（2026-12）**：入口已由 [游戏新闻](../features/news.md) 取代；
+> `pages/notices/notices` 已从 `pages.json` 移除（文件与组件仍留在仓库），
+> 本文仅作回滚参考，不再维护。接口契约见 [notices-api.archived.md](notices-api.archived.md)。
 
 资料中心「资讯」分区 → 「官方公告」进入公告列表页 `pages/notices/notices`。
 数据是**明文公开 JSON**（不加密、不鉴权、不入库），协议权威见
-[notices.md](notices.md)（API 契约），后端快照链路见 zukan-server 仓
+[notices-api.archived.md](notices-api.archived.md)（API 契约），后端快照链路见 zukan-server 仓
 `tools/homedata/README.md`「公告（Notice）已破解」。
 
 ## 页面与组件

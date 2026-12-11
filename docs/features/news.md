@@ -7,8 +7,10 @@
 与旧「官方公告」的区别：旧板块是 HOME App 的活跃公告（按 `endAt` 过滤），本板块是游戏新闻
 **存档**（全量、不裁剪、按发布时间倒序），前端按页动态加载。
 
-> 旧「官方公告」页面与接口（`/api/v1/notices`）暂时保留但不再挂入口；HOME 公告后续可能并入
-> 本板块，届时只是多一个游戏 tab。详见 `docs/features/notices-page.md`（历史契约）。
+> 旧「官方公告」页面已从 `pages.json` 下线（文件与 `/api/v1/notices` 服务仍保留）；HOME 公告
+> 后续可能并入本板块，届时只是多一个游戏 tab。历史契约见
+> [../archive/notices-page.archived.md](../archive/notices-page.archived.md) 与
+> [../archive/notices-api.archived.md](../archive/notices-api.archived.md)。
 
 ## 总览
 
@@ -122,9 +124,9 @@
 
 ### 入口
 
-替换资料中心「资讯」分区与功能 tab 里的「官方公告」入口：
-注册表 key `notice` → 建议改为 `news`（文案「游戏新闻」/「各作品官方最新消息」），
-图标沿用现有 `hub-icons` 体系。旧公告页面组件可下线，`services/notices/*` 暂时保留但不再引用。
+替换资料中心「资讯」分区与功能 tab 里的「官方公告」入口，当前注册表 key 为 `news`
+（文案「游戏新闻」/「各作品官方最新消息」），图标复用原有 `hub-icons` 体系。
+旧公告页面已从 `pages.json` 移除；`services/notices/*` 暂时保留但不再引用。
 
 ### 列表页
 
@@ -167,7 +169,7 @@ DetailNavbar
 | 过滤 | 前端按 `end_at` 隐藏过期 | 不过滤，全量时间线 |
 | 条数 | 39 | 523 |
 | 详情 | 外链 HOME webview | 小程序内嵌正文 / 其他外链官方页 |
-| 入口 | `notice` | 替换为 `news` |
+| 入口 | `notice` | `news`（已替换） |
 
 `/api/v1/notices` 与 `services/notices/*` 在迁移期保留，便于回滚；稳定后再决定是否移除，
 或把 HOME 公告作为第四个 `game` 并入本板块。

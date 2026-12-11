@@ -1,5 +1,9 @@
-# 图片缓存失效优化:C1-A(单图 hash + 非 immutable manifest)—— 提案
+# 图片缓存失效优化:C1-A(单图 hash + 非 immutable manifest)—— 提案（已归档）
 
+> **已归档（2026-12）**：本文是已退役方案的历史记录，不再维护；当前缓存失效机制见
+> [../caching/overview.md](../caching/overview.md) 与
+> [../caching/resource-cache.md](../caching/resource-cache.md)。
+>
 > **已退役（2026-11）**：统一资产域落地后，数据版本由 `data/current.json` 的 `release`
 > 承担，加密资源路径变为 `/data/<release>/**`，release 变化即整包失效。`sprites.json`
 > 内容 hash 清单不再参与图片 URL 与缓存 key，`imageManifest.ts` 已删除。本文保留为历史设计记录。

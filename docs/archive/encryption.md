@@ -355,9 +355,9 @@ onMounted(async () => {
 
 ## 10. 参考
 
-- 前端 WASM 模块：[`src/infra/wasm/`](../src/infra/wasm/)
-- WASM TypeScript API：[`src/infra/wasm/index.ts`](../src/infra/wasm/index.ts)
-- 加密核心 Rust 代码：[`src/infra/wasm/src/crypto.rs`](../src/infra/wasm/src/crypto.rs)
+- 前端 WASM 模块：[`src/infra/wasm/`](../../src/infra/wasm/)
+- WASM TypeScript API：[`src/infra/wasm/index.ts`](../../src/infra/wasm/index.ts)
+- 加密核心 Rust 代码：[`src/infra/wasm/src/crypto.rs`](../../src/infra/wasm/src/crypto.rs)
 - 服务端路由聚合：[`crates/server/src/api/mod.rs`](../../../zukan-server/crates/server/src/api/mod.rs)
 - 服务端加密数据 handler：[`crates/server/src/features/zukan/`](../../../zukan-server/crates/server/src/features/zukan/)
 - WASM crypto crate：[`crates/wasm-crypto/src/lib.rs`](../../../zukan-server/crates/wasm-crypto/src/lib.rs)

@@ -17,9 +17,9 @@
 > | `GET /api/pokemons` 等 CRUD 端点 | 不存在；数据走 `/assets/encrypted/fb/*.bin` |
 > | 分页参数 `page`/`pageSize` | 不存在；整包下发后前端本地分页 |
 >
-> **真实 API 文档：**
-> - 端点总表：[`zukan-server/README.md`](../../zukan-server/README.md)
-> - 认证接口：[`zukan-server/docs/auth-api.md`](../../zukan-server/docs/auth-api.md)
+> **真实 API 文档：**（在独立的 zukan-server 仓库中）
+> - 端点总表：`zukan-server/README.md`
+> - 认证接口：`zukan-server/docs/auth-api.md`
 > - 数据下发与解密：[`encryption.md`](./encryption.md)、[`zukan-decryption.md`](./zukan-decryption.md)
 >
 > 保留本文件仅为记录早期设计意图与命名约定的讨论过程。

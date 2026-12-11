@@ -10,10 +10,15 @@
 ## 总览
 
 - 数据前缀：**`/battle/`**（明文 JSON，公开、CDN 回源，短缓存）。
-- 图标前缀：**`/battle/icons/${season}/`**（ZKDX 密文、1 小时缓存，DEK 公开、匿名可获取）。
+- 图标前缀：**前端当前请求 `${ASSET_BASE}/data/<release>/battle/<season>/icons/`**（ZKDX 密文，
+  随数据 release 拼前缀）；资产域把这条路径重写到按赛季产出的 `/battle/icons/<season>/`
+  （1 小时缓存，DEK 公开、匿名可获取）。
 
-> 2026-12 起对战图标从 `/data/<release>/battle/<season>/icons/` 迁到 `/battle/icons/<season>/`：
-> 赛季即版本，换季不再需要新的数据 release。旧路径在弃用窗口内由资产域重写兼容。
+> **对战图标解耦（后端侧已就绪，前端待迁移）**：服务器把图标单独产出到
+> `/battle/icons/<season>/**`，`season` 即版本、不再随数据 release 变；但 `battleImage.ts`
+> 仍经 `remoteDataUrl` 拼 `/data/<release>/battle/<season>/icons/...`，由资产域重写兼容。
+> 前端迁移到赛季直路径后，旧的 release 子树与重写规则可一起删除。
+
 - 精灵标识：**Showdown 风格 slug**（`salamence`、`ninetales-alola`），不是数字 id。
 - 对战格式：`Singles`（单打）/ `Doubles`（双打）。
 - 多语言：9 种（`en, zh-Hans, zh-Hant, ja, de, fr, es, it, ko`）。
@@ -190,18 +195,21 @@ GET /battle/p/<Singles|Doubles>/<slug>.json
 ## 图标（精灵 / 属性 / 道具）
 
 对战页的一套图标 **ZKDX 加密、按赛季版本化下发**，解密 DEK 由公开接口下发，匿名即可获取。赛季 `season`
-来自 `meta.json`（当前 `M6`），密文前缀：
+来自 `meta.json`（当前 `M6`），前端请求路径为：
 
 ```
-/battle/icons/${season}/...
+${ASSET_BASE}/data/<release>/battle/<season>/icons/...
 ```
+
+服务器按赛季单独产出到 `/battle/icons/<season>/...`，资产域把上面这条 release 路径重写到它；
+前端迁移到赛季直路径尚未接入（见文首注记）。
 
 | 类别 | 密文路径（相对 icons） | 文件名键 | 尺寸 | 数量 |
 |---|---|---|---|---|
 | 精灵 | `pokemon/<slug>.bin` | 精灵 slug（基础或战斗形态） | 128×128 | 350 |
 | 属性 | `types/<type>.bin` | 属性英文名**小写** | 64×64 | 18 |
 | 道具 | `items/<name>.bin` | 道具**英文显示名** | 40×40 | 159 |
-| 形态清单 | **明文** `/battle/icons/forms.json` | — | — | 80 基础 |
+| 形态清单 | **明文** `/battle/icons/forms.json`（后端产出，前端尚未接入） | — | — | 80 基础 |
 
 ### 加载与解密（每个图标）
 
@@ -210,7 +218,7 @@ GET /battle/p/<Singles|Doubles>/<slug>.json
 
 ```
 1. 取 DEK：getKey()  →  GET /api/v1/zukan/key（公开，匿名可访问，见 ../security/auth-session.md）
-2. 拉密文：GET /battle/icons/${season}/<类别>/<键>.bin
+2. 拉密文：GET /data/<release>/battle/<season>/<类别>/<键>.bin
 3. 解密：  decryptZukan(bytes, dek)   →  明文 PNG 字节
 4. 显示：  URL.createObjectURL(new Blob([bytes], { type: 'image/png' }))  →  <image :src>
 ```
@@ -229,10 +237,11 @@ GET /battle/p/<Singles|Doubles>/<slug>.json
 
 ```
 rows item.name "Garchompite Z"
-  → /battle/icons/M6/items/Garchompite%20Z.bin
+  → /data/<release>/battle/M6/icons/items/Garchompite%20Z.bin
 rows item.name "Choice Scarf"
-  → /battle/icons/M6/items/Choice%20Scarf.bin
+  → /data/<release>/battle/M6/icons/items/Choice%20Scarf.bin
 ```
+（资产域重写到 `/battle/icons/M6/items/...`。）
 
 图标只覆盖对战中实际被持有的 159 个道具；`i18n/items.json` 多 7 个 0 出场键（基础树果 /
 薄雾种子 / 脱壳甲）无图，取不到时降级（仅显示名 / 占位图）。
@@ -263,7 +272,8 @@ rows item.name "Choice Scarf"
 ```
 
 - `en` 是形态英文显示名；形态的其它语言名当前 i18n 未提供，可用基础精灵名结合图鉴形态名本地化。
-- 用法：详情页用基础 slug 查 `forms.json`，有键则展示形态切换（头像随之换密文
+- **前端尚未接入**：详情页目前不读取 `forms.json`、也不提供战斗形态切换；该文件只作为
+  后端产出备查。接入时用基础 slug 查表，有键再展示形态切换（头像换
   `pokemon/<形态slug>.bin`）；无键即单形态。
 
 **属性图**：18 类，文件名小写（`dragon`、`fairy`、`normal`…）。任一图标 404 都应优雅降级；

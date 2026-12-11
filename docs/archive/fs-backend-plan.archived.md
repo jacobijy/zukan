@@ -1,13 +1,18 @@
-# 小程序 / App 加密资源本地缓存（fs 后端方案）
+# 小程序 / App 加密资源本地缓存（fs 后端方案，已归档）
 
+> **已归档（2026-12）**：主线已落地，当前实现与不变量统一维护在
+> [../caching/sprite-cache.md](../caching/sprite-cache.md)「模块结构」「持久化四条不变量」与
+> [../caching/overview.md](../caching/overview.md) 缓存速查表。本文保留为方案设计记录；
+> 其中「mtime 淘汰」「下载去重」等段落是当时的提案，**未按此实现**（现行为插入序 FIFO）。
+>
 > **状态：主线已实现（步骤 1–3 + sprite 最小闭环）；第 4 步下载去重尚未做。**
 > 已落地的：`cacheConfig.ts`、`binaryStorage` 的 fs 后端、`imagePersist` 注入后端 +
 > `isPersistable` + 保护集淘汰、`spritePersist` 注入 fs + 配置预算、对应单测。
 > 已验证：`pnpm type-check` 0 error、全量 `pnpm test` 529 passed、`pnpm build:mp-weixin` 通过。
 > **真机行为（小程序 / App 实际读写 fs）尚未验证** —— 需在微信开发者工具 / 真机
 > 「进页面 → 重进 → 不重下」确认，见下文「落地顺序」第 4 步。
-> 已实现的部分见 [./sprite-cache.md](./sprite-cache.md)（imageCache / imagePersist）
-> 与 [./resource-cache.md](./resource-cache.md)（resourceManager）。
+> 已实现的部分见 [../caching/sprite-cache.md](../caching/sprite-cache.md)（imageCache / imagePersist）
+> 与 [../caching/resource-cache.md](../caching/resource-cache.md)（resourceManager）。
 >
 > **与初版方案的两处偏差**（实现时定下的更干净做法）：
 > 1. **不往 `storageBackend` 联合类型加 `'fs'`。** `storageBackend` 描述的是

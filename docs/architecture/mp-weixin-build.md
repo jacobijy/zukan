@@ -52,10 +52,10 @@ stroke-width / path `d` 等几何属性，**忽略** stroke 颜色、opacity、l
 CommonJS 加载、复用其内部 `cleanSvg`/`canonical`/`walkVue` 重写为「收集全部冲突后一次性
 输出」，别盲目迭代。
 
-## 例外通道：`HubIcon` 16 枚入口图标的彩素位图
+## 例外通道：`HubIcon` 19 枚入口图标的彩素位图
 
-单色字体表达不了多色，资料/功能/我的三页的 **16 枚入口图标**（图鉴、属性、
-招式、特性、道具、对战资料、伤害、能力值、对战模拟、队伍、模板、数据统计、
+单色字体表达不了多色，资料/功能/我的三页的 **19 枚入口位图**（图鉴、属性、招式、特性、
+道具、蛋组、对战资料、游戏新闻、伤害、能力值、对战模拟、队伍、队伍广场、模板、数据统计、
 收藏、设置、历史、开发者工具）全部走
 `cdn-img/hub-icons/*.png`（发布到资产域 `/app/img`） + `<image>` 两端统一渲染；唯一数据源在
 `HubIcon.vue` 的 `RASTER_ICONS` 映射（`Record<HubIconName, string>`，无字形兜底分支）。
@@ -75,7 +75,7 @@ v2 256px 源稿在仓库 `tmp/`（gitignored），缩放/评审脚本在 `~/Code
   （白底线稿会误导，见 `~/Code/zukan-icon-work` 的 render 脚本）。
 - PNG 是 36 显示尺寸的 @4 母版（144 = 36×4；@4x 1:1、@2x 2:1 整数分频，
   @3x 由 144 缩小到 108 采样）。3D 套图形自带边距（主体约占画面 80–84%），
-  不必也不应手动充满；16 枚总重约 300KB，导出用 Lanczos 缩 256→144 + `optimize`。
+  不必也不应手动充满；19 枚总重约 300KB，导出用 Lanczos 缩 256→144 + `optimize`。
   源包 README 建议显示 24 CSSpx，但多色细节在 24px 发糊（六边标/三勾/`</>` 挤死），
   36/28/24 三档真实磁贴对比后维持 36（工具 tile_icon_size_compare.py）。
 - 新增/替换入口图标：放 `hub-icons/<短名>.png`，在 `RASTER_ICONS` 加映射并扩
@@ -308,6 +308,6 @@ SFC、无需条件编译。
 1. 在 `src/manifest.json` 的 `mp-weixin.appid` 填真实 appid —— 留空时产物
    `project.config.json` 会被置成占位 `touristappid`，无法真机预览/上传。
 2. `pnpm type-check` 0 error、`pnpm test` 全绿。
-3. `pnpm build:mp-weixin` 成功且末尾打印 slim 释放量。
+3. `pnpm build:mp-weixin` 成功（图片外置后已无 slim 裁剪步骤）。
 4. 微信开发者工具导入 `dist/build/mp-weixin`，真机预览后点「上传」，再到
    小程序管理后台提交审核。上传/审核必须用你的账号在开发者工具里操作，无法无头完成。

@@ -10,9 +10,10 @@
 > 本文是前端侧要落地的完整清单，按本文即可实现，不需要阅读后端代码。
 > 本文只描述目标契约与改动点，不含最终代码。
 >
-> **2026-12 更新（对战图标解耦）**：对战加密图标已从
-> `/data/<release>/battle/<season>/icons/**` 迁到 `/battle/icons/<season>/**`；
-> `release` 不再包含 `battle/`。旧路径在弃用窗口内由资产域重写兼容，新代码请直接用赛季路径。
+> **2026-12 更新（对战图标解耦，后端侧已就绪）**：服务器把对战加密图标单独产出到
+> `/battle/icons/<season>/**`，不再随数据 release 发布。前端 `battleImage.ts` **仍**经
+> `remoteDataUrl` 请求 `/data/<release>/battle/<season>/icons/**`，由资产域重写兼容；
+> 直拼赛季路径的迁移尚未接入。旧路径在该迁移完成前必须保留重写规则。
 
 ---
 
@@ -33,7 +34,7 @@ https://assets.<domain>/                     ← 资产域（生产）
 | 资源 | 新地址 | 旧地址 | 缓存 |
 |---|---|---|---|
 | FB bundle / 精灵图 / 道具徽章 / 属性图标 | `/data/<release>/fb/...`、`/data/<release>/pokemon/...` 等 | `/assets/encrypted/...` | immutable 1 年 |
-| 对战加密图标 | `/battle/icons/<season>/{pokemon,types,items}/...` | `/data/<release>/battle/<season>/icons/...`（兼容重写） | 1 小时 |
+| 对战加密图标 | 服务器产出 `/battle/icons/<season>/{pokemon,types,items}/...`；前端仍请求 `/data/<release>/battle/<season>/icons/...`（资产域重写） | `/assets/battle/<season>/icons/...` | 1 小时 |
 | 精灵 hash 清单 `sprites.json` | **已退役**（不再请求；release 承担整包失效） | `/assets/encrypted/sprites.json`（no-cache） | — |
 | 前端图片 | `/app/img/**` | 包内 `/static/img/**` | 1 小时 |
 | 对战明文 JSON | `/battle/**` | `/assets/battle/**` | 5 分钟 |
@@ -92,8 +93,8 @@ remoteDataUrl('<rel>') → `${ASSET_BASE}/data/${release}/<rel>`
 |---|---|
 | `src/services/resources/resourceManager.ts:224-290` | 9 条 bundle 路径（gen / moves / pokemon_moves / moves_data / i18n names+flavor / evolution） |
 | `src/services/resources/imageKind.ts:49,58` | `pokemon/{id}/{variant}.bin`、`items/{id}.bin` |
-| `src/services/resources/battleImage.ts:40` | 改为 `${ASSET_BASE}/battle/icons/${season}/...`；**不再拼接 release** |
-| `src/services/resources/imageManifest.ts:26` | `MANIFEST_URL` 改为 release 下的 `sprites.json` |
+| `src/services/resources/battleImage.ts:40` | **待迁移**：当前仍由 `remoteDataUrl` 拼 `/data/<release>/battle/<season>/...`；改为 `${ASSET_BASE}/battle/icons/${season}/...` 后不再拼接 release |
+| `src/services/resources/imageManifest.ts` | **已删除**（C1-A 清单退役，release 承担整包失效） |
 
 URL 拼接层：
 
@@ -103,15 +104,12 @@ URL 拼接层：
 | `src/services/http/assetRequest.ts` | 复用同一资产 base |
 | `src/services/resources/cdn.ts` | 签名逻辑退役：`buildCdnUrl` 删除或退化为 `remoteDataUrl`；`CdnToken` 类型可保留不用 |
 
-### 2.3 精灵 hash 清单（C1-A）的去留（P0 决策）
+### 2.3 精灵 hash 清单（C1-A）的去留（已决策：退役）
 
 旧机制：`sprites.json` 每图 hash → URL `?v=<hash>` + 本地缓存 key 含 hash，用来实现「改图精确失效」。
-新机制下 **release 已经承担整包失效**，两者功能重叠。建议：
-
-- **退役清单刷新**：不再启动/回前台拉 `sprites.json`，删除 `hashForPath` 的 URL 与 key 参与。
-- 理由：小程序端每次前台会整包重下清单（历史实测约 2–3 MB），而新路径下它不再提供额外价值。
-- 若希望保留「同一 release 内替换单图」的能力，则清单可留，但 URL 必须改为
-  `${ASSET_BASE}/data/${release}/sprites.json`，且明确它只在 release 内有效 —— 属于可选优化，不是本次必需。
+新机制下 **release 已经承担整包失效**，两者功能重叠，因此已退役：不再请求清单、
+`imageManifest.ts` 已删除，URL 与缓存 key 不再含 hash。历史设计见
+[../archive/sprite-invalidation-c1.archived.md](../archive/sprite-invalidation-c1.archived.md)。
 
 ### 2.4 前端图片外置（P0）
 
@@ -131,7 +129,7 @@ appImage('type-icons/type_10m.png') → `${ASSET_BASE}/app/img/type-icons/type_1
 | `src/constants/moveCategory.ts:56` | `WAZA_CATEGORY_ICON_BASE` |
 | `src/constants/versionIcons.ts:21` | `SOFTWARE_ICON_BASE` |
 | `src/constants/noticeRoms.ts:13-22` | 11 条作品徽章绝对路径 |
-| `src/components/shared/HubIcon.vue:39+` | 18 个 hub 图标映射表 |
+| `src/components/shared/HubIcon.vue:39+` | 19 个入口图标映射表 |
 | `src/components/icon/FuncIcon.vue:34-45` | 12 个功能图标映射表 |
 | `src/components/archive/EggGroupIcon.vue:27,30` | 蛋组图标映射 + 占位图 |
 | `src/services/pokemon/pokemon.ts:130` | `default.png` 占位（156 KB，一并外置为 `/app/img/default.png`） |
@@ -179,7 +177,8 @@ appImage('type-icons/type_10m.png') → `${ASSET_BASE}/app/img/type-icons/type_1
 
 - 更新 `docs/security/encryption-pipeline.md`：CDN 签名章节改为「不启用签名，release 路径版本化」；
   下载层描述改为 `remoteDataUrl`。
-- 更新 `docs/caching/overview.md`、`resource-cache.md`、`sprite-invalidation-c1.md`（标注 C1-A 退役）。
+- 更新 `docs/caching/overview.md`、`resource-cache.md`；C1-A 退役记录已归档到
+  `docs/archive/sprite-invalidation-c1.archived.md`。
 - 更新 `docs/architecture/mp-weixin-build.md`：主包体积预期、资源外置、白名单。
 - 更新 `docs/operations/deployment-h5.md`：资产域发布与前端产物分离。
 - 更新 `docs/README.md` 索引（本文加入「部署」分类）。

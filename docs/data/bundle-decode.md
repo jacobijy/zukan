@@ -19,7 +19,7 @@
 | `pokemon_moves/special/vg-NN.bin` | `PMSB` | 同上 | 独立表，不合并 common（kind=2） |
 | `moves_data/common.bin` | `MDAT` | `decodeMovesDataBundle` | 招式定义（moves + 4 张关联表，含 `move_flag_map`） |
 | `moves_data/vg-NN.bin` | `MDAT` | 同上 | 该版本组的招式覆写（仅 moves 表） |
-| `evolution.bin` | `EVO1` | （新增）`EvolutionBundle` | 全代进化树：species/edges/details 三表，见[下文](#evo1-进化树-evolutionbundle) |
+| `evolution.bin` | `EVO1` | `EvolutionBundle` | 全代进化树：species/edges/details 三表，见[下文](#evo1-进化树-evolutionbundle) |
 | `i18n/<lang>/names.bin` | `PKNM` | `decodeI18nNamesBundle` | 单语言名称组整包，见 [../i18n/i18n-bundle.md](../i18n/i18n-bundle.md) |
 | `i18n/<lang>/flavor/<family>-sNN.bin` | `PKFL` | `decodeI18nFlavorBundle` | 描述组**分片**：`NN=(id-1)//128`，每片自含 text_pool；空档位 404 |
 | `i18n/<lang>/flavor/effects.bin` | `PKFL` | 同左 | 特性/招式机制效果（无版本，仅 en/fr/de 有） |
@@ -248,7 +248,9 @@ pokemon_id ──(PKMB base.speciesId)──▶ species_id
   水伊布（134）的 detail `triggerId=3`（道具）、`triggerItem=84`（水之石）。
 - 叶伊布（470）：`detailCount >= 2`（跨版本组多种触发方式）。
 
-> 当前 `IPokemonBaseModel.evolutionChain` 还是空数组占位；接入 EVO1 后由本 bundle 替换。
+> 详情页已接入：`pages/detail/detail.vue` 经 `services/pokemon/evolution.ts::loadEvolutionChain`
+> 读 EVO1 并渲染 `EvolutionChain`；`IPokemonBaseModel.evolutionChain` 仍是 merge 阶段的空数组占位，
+> 进化树由详情页单独加载。
 
 ## 关键文件
 

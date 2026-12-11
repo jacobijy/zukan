@@ -40,7 +40,7 @@ H5 渲染内联 SVG，微信小程序渲染字体字符。本文记录：机制�
 
 ### 1.1 入口页栏目图标：`HubIcon.vue` 位图，单一数据源
 
-资料 / 功能 / 我的三个入口页的 **16 个栏目图标**是一组专门设计的 **3D 炫彩插画**
+资料 / 功能 / 我的三个入口页的 **19 个入口位图**是一组专门设计的 **3D 炫彩插画**
 （深蓝近黑描边 + 高饱和蓝/红/金渐变 + 精灵球母题，2026-10 套），单色字体表达不了，
 全部走位图：`cdn-img/hub-icons/<短名>.png`（144×144 @4 母版，发布到资产域 `/app/img`），
 [`components/shared/HubIcon.vue`](../../src/components/shared/HubIcon.vue) 内
@@ -53,7 +53,7 @@ H5 渲染内联 SVG，微信小程序渲染字体字符。本文记录：机制�
 
 不要在页面里为这组图标写 `#ifdef` 双份，也不要把栏目名复用到子页面
 （子页面继续用通用 glyph）；增删图形只改 HubIcon.vue 一处（加 PNG、加映射、
-扩 `HubIconName`）。名字清单见组件内联合类型与本文 §3 对照表。历史上这 16 枚曾分属
+扩 `HubIconName`）。名字清单见组件内联合类型与本文 §3 对照表。历史上这批入口图标曾分属
 「12 枚位图 + 4 枚 data-ic 字形」两条通道，2026-10 已统一为位图，字形
 （mine-settings / mine-history / mine-devtools / hub-stats）随之从字体删除。
 旧像素画套备份在仓库外 `~/Code/zukan-icon-work/backup-pre-glossy-20261027/`。
@@ -98,7 +98,7 @@ H5 渲染内联 SVG，微信小程序渲染字体字符。本文记录：机制�
 | 右侧 chevron | 16 × 16px，`#c4c7cf` |
 | 标题 / 描述 / meta | 16px 600 / 12px 灰 `#8d929c` / 11px 浅灰 `#b4b8c0` |
 
-2026-10 随 3D 图标套把磁贴从饱和彩底改为**浅彩底**：16 枚位图 13 枚主色是藏青/蓝，
+2026-10 随 3D 图标套把磁贴从饱和彩底改为**浅彩底**：多数位图主色是藏青/蓝，
 饱和底会同色相叠压；浅底翻转明度关系，靠图标自身深色描边分离。每个变体因此都带
 **深墨 `color`**（不只 gold）——设置页的单色 currentColor 字形（globe/book）在浅底上
 必须走深墨；新增配色变体时同样要给 `color`，默认白字在浅底上不可见。
@@ -129,6 +129,7 @@ H5 渲染内联 SVG，微信小程序渲染字体字符。本文记录：机制�
 | 队伍广场 | `hub-community` | 48 / 36px | 蓝色多人剪影 + 精灵球 + 五星评价卡 | 金 | `/pages/community/teams` |
 | 我的模板 | `hub-template` | 48 / 36px | 深蓝剪贴板清单（三蓝勾三行），右下叠精灵球 | 紫 | `/pages/templates/templates` |
 | 数据统计 | `hub-stats` | 48 / 36px | 深蓝仪表盘窗（饼图 + 竖柱），右下叠精灵球 | 紫 | `/pages/data/data`（tab 页，switchTab） |
+| 游戏新闻 | `data-notice` | 48 / 36px | 沿用资料页资讯入口图标 | 蓝 | `/pages/news/news` |
 
 ### 3.2 资料页 [`pages/data/data.vue`](../../src/pages/data/data.vue)
 
@@ -142,9 +143,13 @@ H5 渲染内联 SVG，微信小程序渲染字体字符。本文记录：机制�
 | 招式数量（实时计数） | `data-move` | 48 / 36px | 精灵球拖蓝色速度残影 | 蓝 | `/pages/archive/moves` |
 | 特性记录（300+） | `data-ability` | 48 / 36px | 蓝色层叠盾牌 + 白星切孔，右上黄四角星 | 红 | `/pages/archive/abilities` |
 | 道具种类（实时计数） | `data-item` | 48 / 36px | 红色图鉴掌机（屏幕小兽剪影 + 圆点按钮）+ 黄色光芒 | 绿 | `/pages/archive/items` |
+| 蛋组种类（15） | `data-egg` | 48 / 36px | 3D 蛋 / 精灵球母题 | 紫 | `/pages/archive/egg-groups` |
 
 「对战」组：**对战资料**（单人/双人使用率排行）用 `data-meta`（递增柱 + 黄色上升箭头，
 右下叠精灵球，紫底），跳 `/pages/meta/meta`。
+
+「资讯」组：**游戏新闻**用 `data-notice`（沿用原公告入口图标，蓝底），跳
+`/pages/news/news`；同一条目也出现在功能页签列表。
 
 同页「热门样本」（皮卡丘 / 喷火龙 / 水箭龟）用 48px 金 / 红 / 蓝编号色块
 （`.pokemon-mark--gold/red/blue`，非图标），行尾只有 16px chevron。
@@ -216,7 +221,9 @@ tab 图标只在字体里用（`fontName` 字符串引用），SVG 源仅存于
 
 > 2026-10 数值卡/卡片头改走 §1.2 彩色 FuncIcon 位图后，focus / zap / zap-bolt /
 > bar-chart / user / book-open / shopping-bag / concentric / arrow-up / move 已从
-> 字体移除。剩下的功能 glyph：
+> 字体移除。
+
+剩下的功能 glyph：
 
 | glyph | 图形 | 主要用途 |
 |---|---|---|
@@ -228,7 +235,7 @@ tab 图标只在字体里用（`fontName` 字符串引用），SVG 源仅存于
 | `shield` | 盾牌 | 宝可梦详情·蛋群卡（浅底深墨） |
 | `globe` | 地球仪 | 语言/地区（设置页） |
 
-### 4.1 入口页栏目位图（16，`HubIcon.vue`，不在字体里）
+### 4.1 入口页位图（19，`HubIcon.vue`，不在字体里）
 
 | name | 栏目 | 磁贴底 |
 |---|---|---|
@@ -237,7 +244,9 @@ tab 图标只在字体里用（`fontName` 字符串引用），SVG 源仅存于
 | `data-move` | 资料·招式数量 | 蓝 |
 | `data-ability` | 资料·特性记录 | 红 |
 | `data-item` | 资料·道具种类 | 绿 |
+| `data-egg` | 资料·蛋组种类 | 紫 |
 | `data-meta` | 资料·对战资料 | 紫 |
+| `data-notice` | 资料/功能·游戏新闻 | 蓝 |
 | `hub-damage` | 功能·伤害计算器 | 绿 |
 | `hub-stat` | 功能·能力值计算器 | 蓝 |
 | `hub-battle` | 功能·对战模拟器 | 灰 |

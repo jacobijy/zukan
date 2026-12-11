@@ -126,7 +126,7 @@ rsync -a --delete cdn-img/  server:/srv/zukan/app-img/
 | `/data/<release>/fb/**` | 9 类加密 FlatBuffers（gen / moves / pokemon_moves / moves_data / i18n names+flavor / evolution） | 1 年 immutable |
 | `/data/<release>/pokemon/<id>/<variant>.bin` | 精灵密文图 | 1 年 |
 | `/data/<release>/items/<id>.bin` | 道具密文图标 | 1 年 |
-| `/data/<release>/battle/<season>/icons/<id>.bin` | 对战图标（赛季版本化） | 1 年 |
+| `/data/<release>/battle/<season>/icons/<id>.bin` | 对战图标（前端路径含 release；资产域重写到按赛季产出，1 小时缓存） | 1 小时 |
 | `/battle/**` | 对战明文 JSON（meta / leaderboard / link / 单只配置 / 词典） | 5 分钟 |
 
 注意：
