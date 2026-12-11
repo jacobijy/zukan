@@ -143,6 +143,22 @@ deps 就能覆盖全部分支（`tests/spriteLoader.spec.ts`）。
 
 `hasSprite === false`（数据层已知无正面图）时**一个请求都不发**，直接落占位图。
 
+### 换目标时的判重（`loadedTarget`）
+
+列表复用同一组件实例时 id / variant 会连续变化（mp-weixin 的 scoped-slot 按位置
+`wx:key` 编译，虚拟列表滚动时同一个 `<image>` 会换 id）。`useEncryptedImage` 的策略：
+
+- **旧图保留到新图就绪**：换目标时不清 `blobUrl`、不归还旧引用，`<image>` 一直显示旧内容，
+  新图加载成功的那一刻才替换并释放旧引用 —— 全程无空白帧。
+- **判重依据是「已加载目标」而非 blobUrl**：`loadedTarget = { id, variant }` 只在三种终态
+  写入（高清到手、仅低清回落、确认整链无资源）；解密失败置 null。观察回调仅当
+  `loadedTarget` 与当前目标完全一致（或已有在途 `controller`）时才跳过，否则起新一轮。
+  用 `blobUrl` 是否存在判重会把「旧图仍在屏上」误判成新目标已加载，换图永远不发生。
+- 不能改用 `held.variant === curVariant()`：回落链可能把请求的 variant 解析成另一个实际
+  variant（`recordResolvedVariant` 记录了该情形），会反复请求同一张图。
+- 判定抽在 `services/resources/imageTarget.ts`（纯函数），用例见
+  `tests/imageTarget.spec.ts`。
+
 ## 持久化四条不变量
 
 内存缓存刷新即清空；持久层加一层跨刷新密文。

@@ -125,10 +125,12 @@ export const useI18nStore = defineStore('i18n', () => {
      */
     async function setContentLang(setting: ContentLangSetting): Promise<void> {
         if (setting === contentLang.value && lookup.value) return;
+        // 必须在赋值前捕获：currentLang 由 contentLang 解析，赋值后比较永远相等。
+        const prevLang = currentLang.value;
         const nextLang = resolveContentLang(setting);
         setStoredContentLang(setting);
         contentLang.value = setting;
-        if (nextLang === currentLang.value && lookup.value) return;
+        if (nextLang === prevLang && lookup.value) return;
 
         loading.value = true;
         try {

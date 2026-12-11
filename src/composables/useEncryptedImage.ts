@@ -36,6 +36,7 @@ import {
     forgetSprite,
 } from '@/services/resources/spriteAvailability';
 import { BinaryRequestError } from '@/services/http';
+import { isSameImageTarget, type ImageTarget } from '@/services/resources/imageTarget';
 import type { ImageKind } from '@/services/resources/imageKind';
 
 export interface EncryptedImageState {
@@ -125,6 +126,16 @@ export function useEncryptedImage(options: UseEncryptedImageOptions): EncryptedI
      * `loadSpriteChain` 返回的那一刻单向移交给这里。
      */
     let held: { id: number; variant: string } | null = null;
+    /**
+     * 上一次**成功加载完成**的目标（非响应式）。观察回调按它判重，而不是按
+     * `blobUrl` 是否存在 —— 换目标时旧图刻意保留在 `<image>` 上防闪烁，
+     * 用 blobUrl 判重会把新目标误判为「已加载」，永远不换图。
+     *
+     * 只在三种终态写入：高清到手、仅低清回落（仍算有图）、确认无资源；
+     * 解密失败置 null（下次进视口重试）。
+     */
+    let loadedTarget: ImageTarget | null = null;
+    const isCurrentTargetLoaded = (): boolean => isSameImageTarget(loadedTarget, getId(), curVariant());
     // H5 IntersectionObserver 与微信 uni observer 的 observe 签名不同，统一按 any 持有
     let observer: any = null;
     /** 组件已卸载：异步回来后不要再写 ref，也要立刻归还引用 */
@@ -152,6 +163,7 @@ export function useEncryptedImage(options: UseEncryptedImageOptions): EncryptedI
         if (!targetId || targetId <= 0) {
             releaseHeld();
             blobUrl.value = null;
+            loadedTarget = null;
             return;
         }
 
@@ -161,6 +173,7 @@ export function useEncryptedImage(options: UseEncryptedImageOptions): EncryptedI
             blobUrl.value = null;
             failed.value = true;
             loading.value = false;
+            loadedTarget = { id: targetId, variant: targetVariant };
             return;
         }
 
@@ -172,6 +185,7 @@ export function useEncryptedImage(options: UseEncryptedImageOptions): EncryptedI
             blobUrl.value = null;
             failed.value = true;
             loading.value = false;
+            loadedTarget = { id: targetId, variant: targetVariant };
             return;
         }
 
@@ -231,6 +245,8 @@ export function useEncryptedImage(options: UseEncryptedImageOptions): EncryptedI
                     blobUrl.value = null;
                     failed.value = true;
                 }
+                // 「确认无资源」也是终态：同一目标重复进视口不再重发整条回落链
+                loadedTarget = { id: targetId, variant: targetVariant };
                 return;
             }
 
@@ -239,6 +255,7 @@ export function useEncryptedImage(options: UseEncryptedImageOptions): EncryptedI
             held = { id: targetId, variant: result.full.variant };
             blobUrl.value = result.full.url;
             if (result.preview) release(kind, targetId, result.preview.variant);
+            loadedTarget = { id: targetId, variant: targetVariant };
             // 拿到图了，不必再观察
             observer?.disconnect();
             observer = null;
@@ -250,6 +267,8 @@ export function useEncryptedImage(options: UseEncryptedImageOptions): EncryptedI
             releaseHeld();
             blobUrl.value = null;
             failed.value = true;
+            // 真失败不记目标，下次进视口重新尝试
+            loadedTarget = null;
         } finally {
             if (controller === ac) controller = null;
             // 取消后仍留在 loading 态（骨架屏），只有成功 / 真失败才收起
@@ -305,7 +324,8 @@ export function useEncryptedImage(options: UseEncryptedImageOptions): EncryptedI
         if (!rootSelector) throw new Error('微信视口观察需要 rootSelector');
         ob.observe(rootSelector, (res: { intersectionRatio: number }) => {
             if (res.intersectionRatio > 0) {
-                if (blobUrl.value || controller) return;
+                // 当前目标已加载（旧图可能还在屏上）或已有在途请求 → 不重复起跑
+                if (isCurrentTargetLoaded() || controller) return;
                 void load(getId(), curVariant());
             } else {
                 // 划走且还没下完 —— 让出槽位
@@ -334,8 +354,8 @@ export function useEncryptedImage(options: UseEncryptedImageOptions): EncryptedI
             (entries) => {
                 const visible = entries.some((e) => e.isIntersecting);
                 if (visible) {
-                    // 已有图或已在跑就别重复起跑
-                    if (blobUrl.value || controller) return;
+                    // 已有当前目标的图或已在跑就别重复起跑；旧目标留下的 blobUrl 不算
+                    if (isCurrentTargetLoaded() || controller) return;
                     void load(getId(), curVariant());
                 } else {
                     // 划走了且还没下完 —— 让出槽位给当前视口
