@@ -74,7 +74,9 @@
 - `payload` 与私人队伍同一结构，前端落地时仍走 `normalizePayload()` 防御。
 - 列表项携带完整 payload，供成员缩略条渲染；不另设详情预取。
 - `viewer` 仅在携带**有效** token 时出现；游客响应省略该字段。
-- `author.display_name` 由服务端决定（账号显示名优先，缺失回落用户名）。
+- `author.display_name` 由服务端决定（账号显示名优先，缺失回落用户名）。显示名**用户可自行修改**
+  （`PUT /auth/profile`），改后这里立即是新值；口径与登录响应见
+  [../security/user-profile.md](../security/user-profile.md)。
 - `rating.avg_tenths` 是 0..50 的整数（`round(sum(rating_tenths) / count)`），
   **无评分必须为 `null`**，与真实 `0`（0.0 星）区分。
 - 时间戳 RFC3339 / UTC，以 `Z` 结尾。

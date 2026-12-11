@@ -35,6 +35,7 @@
 | 功能 | [features/notices-page.md](features/notices-page.md) | 旧版资料中心官方公告（HOME 活跃公告）：公开 JSON 快照、会话缓存 + endAt 过滤、外链策略；入口已由游戏新闻替换，留作回滚参考 |
 | 加密 | [security/encryption-pipeline.md](security/encryption-pipeline.md) | ZKDX 格式、后端构建分发、前端解密、version 字节双身份、variant 体积对照与回落链、对战图标（§4.6，赛季版本化）、排障（含 dev-only 资源探测器） |
 | 加密 | [security/auth-session.md](security/auth-session.md) | DEK 唯一入口、401 恢复决策树、登录弹层去重 |
+| 加密 | [security/user-profile.md](security/user-profile.md) | 用户显示昵称：随登录响应下发、无读取端点、`PUT /auth/profile` 修改、生效展示名口径与多端滞后 |
 | 缓存 | [caching/overview.md](caching/overview.md) | 全部缓存一张速查表：层级 / 持久化 / 版本失效 |
 | 缓存 | [caching/resource-cache.md](caching/resource-cache.md) | resourceManager 三层缓存、inflight 去重、版本失效 |
 | 缓存 | [caching/sprite-cache.md](caching/sprite-cache.md) | 加密图片（sprite + 道具图标）：imageCache 三条调度不变量 + imagePersist 四条持久化不变量 + 渐进式两段加载 + 回落落点记录 + 对战图标（字符串键 / 赛季版本化；道具已接，精灵待接） |
