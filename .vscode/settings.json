@@ -1,5 +1,9 @@
 {
     "miniprogram.miniprogramPath": "./dist/dev/mp-weixin",
+    // 文案表是单个 TS 模块（src/services/i18n/ui-messages.ts，多语言对象内联导出），
+    // i18n Ally 的「一文件/一目录一语言」模型解析不了，开着只会对每个 t() 误报
+    // `en: i18n key "xxx" does not exist`。完整性由 `en: typeof zhHans` 在 type-check 保证。
+    "i18n-ally.disabled": true,
     "i18n-ally.localesPaths": [],
     "rust-analyzer.linkedProjects": [
         "src/infra/wasm/Cargo.toml"
