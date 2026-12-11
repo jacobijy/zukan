@@ -42,12 +42,44 @@
 
                 <template v-if="loggedIn">
                     <text class="section-label mt-3">{{ t('settings.sectionAccount') }}</text>
+                    <view class="glass-panel">
+                        <ListRow
+                            :title="t('profile.displayName')"
+                            :desc="t('profile.displayNameDesc')"
+                            iconClass="list-row__icon--gold"
+                            showChevron
+                            last
+                            @click="displayNameModalOpen = true"
+                        >
+                            <template #icon>
+                                <!-- #ifdef MP-WEIXIN -->
+                                <text class="ic text-[24px]">{{ glyph('tab-person') }}</text>
+                                <!-- #endif -->
+                                <!-- #ifndef MP-WEIXIN -->
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="h-6 w-6">
+                                    <path d="M12 12.3a4.3 4.3 0 1 0 0-8.6 4.3 4.3 0 0 0 0 8.6z"></path>
+                                    <path d="M4.2 20.5c0-3.9 3.4-6.5 7.8-6.5s7.8 2.6 7.8 6.5"></path>
+                                </svg>
+                                <!-- #endif -->
+                            </template>
+                            <template #meta>
+                                <!-- 没有读取端点：既有登录态拿到昵称前显示占位，不用「训练师」冒充真名 -->
+                                <text class="display-name-row__value">{{ displayName || '—' }}</text>
+                            </template>
+                        </ListRow>
+                    </view>
                     <view class="glass-panel account-panel">
                         <button class="logout-btn" @click="onLogout">{{ t('settings.logout') }}</button>
                     </view>
                 </template>
             </view>
         </scroll-view>
+
+        <DisplayNameModal
+            v-model:visible="displayNameModalOpen"
+            v-model="displayName"
+            @success="onDisplayNameSaved"
+        />
 
         <OptionSheet
             v-model:visible="uiSheetOpen"
@@ -71,13 +103,15 @@
 <script lang="ts" setup>
 import { usePageSafeArea } from '@/composables/usePageSafeArea';
 import { useLogout } from '@/composables/useLogout';
-import { computed, ref } from 'vue';
+import { computed, onUnmounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onShow } from '@dcloudio/uni-app';
-import { isAuthenticated } from '@/services/session';
+import { isAuthenticated, onSessionChange } from '@/services/session';
+import { getDisplayName } from '@/services/profile/displayName';
 import { interp } from '@/services/i18n/ui-i18n';
 import { glyph } from '@/components/icon/glyphs';
 import DetailNavbar from '@/components/shared/DetailNavbar.vue';
+import DisplayNameModal from '@/components/shared/DisplayNameModal.vue';
 import ListRow from '@/components/shared/ListRow.vue';
 import OptionSheet, { type SheetOption } from '@/components/shared/OptionSheet.vue';
 import { SETTING_ROWS, type SettingRowKey } from './settings-options';
@@ -100,12 +134,27 @@ const { logout } = useLogout();
 
 const uiSheetOpen = ref(false);
 const contentSheetOpen = ref(false);
+const displayNameModalOpen = ref(false);
+const displayName = ref(getDisplayName());
 
 /** 退出登录按钮仅登录后显示；设置页可能在登录态变化后被重新打开。 */
 const loggedIn = ref(isAuthenticated());
 onShow(() => {
     loggedIn.value = isAuthenticated();
+    displayName.value = getDisplayName();
 });
+
+// 在本页停留期间会话也可能被清掉（如保存昵称时 401 恢复失败）：账号区随即转未登录。
+const offSession = onSessionChange(() => {
+    loggedIn.value = isAuthenticated();
+    displayName.value = getDisplayName();
+});
+onUnmounted(() => offSession());
+
+/** 昵称修改成功（v-model 已同步新值）：给一次轻提示，行内 meta 同时更新。 */
+function onDisplayNameSaved(): void {
+    uni.showToast({ title: t('profile.updated'), icon: 'none' });
+}
 
 // ── 选项：把「跟随系统」作为首项注入 ──
 
@@ -205,6 +254,18 @@ const goBack = () => {
 </script>
 
 <style lang="scss" scoped>
+/* slot 内容由本页渲染（带本页 scope id）—— ListRow 的 .list-row__meta-text 选不中它 */
+.display-name-row__value {
+    display: block;
+    max-width: 120px;
+    overflow: hidden;
+    color: var(--text-secondary);
+    font-size: 11px;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
 .account-panel {
     padding: 10px;
 }

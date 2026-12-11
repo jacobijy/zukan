@@ -13,6 +13,7 @@
 
 import { rest, RestRequestError } from '@/services/http';
 import { setToken, setRefreshToken, getRefreshToken, clearSession, getToken } from '@/services/session/token';
+import { setDisplayName } from '@/services/profile/displayName';
 import type { AuthProvider } from '@/infra/platform';
 import { i18n } from '@/services/i18n/ui-i18n';
 
@@ -42,6 +43,8 @@ interface TokenPair {
     access_token: string;
     refresh_token: string;
     token_type: 'Bearer';
+    /** 当前账号对外展示的生效昵称（未自定义时已由服务端回落到用户名）。 */
+    display_name: string;
 }
 
 interface RefreshResponse {
@@ -52,6 +55,14 @@ interface RefreshResponse {
 interface ChangePasswordRequest {
     old_password: string;
     new_password: string;
+}
+
+interface UpdateProfileRequest {
+    display_name: string;
+}
+
+interface UpdateProfileResponse {
+    display_name: string;
 }
 
 // ─────────────────────────────────────────────────────────
@@ -84,10 +95,7 @@ interface GoogleLoginRequest {
 }
 
 /** 第三方登录响应：现有 TokenPair + 是否新建账号。 */
-interface SocialTokenPair {
-    access_token: string;
-    refresh_token: string;
-    token_type: 'Bearer';
+interface SocialTokenPair extends TokenPair {
     new_user: boolean;
 }
 
@@ -161,7 +169,17 @@ function mapServerCode(code: string | undefined): AuthApiError['code'] | null {
  * - 其余（含需鉴权的 bind/unbind）：401 是会话失效 → UNAUTHORIZED
  */
 type MapKind =
-    'login' | 'register' | 'refresh' | 'change_password' | 'weixin' | 'apple' | 'google' | 'phone' | 'bind' | 'unbind';
+    | 'login'
+    | 'register'
+    | 'refresh'
+    | 'change_password'
+    | 'profile'
+    | 'weixin'
+    | 'apple'
+    | 'google'
+    | 'phone'
+    | 'bind'
+    | 'unbind';
 
 const LOGIN_KINDS: ReadonlySet<MapKind> = new Set(['login', 'weixin', 'apple', 'google', 'phone']);
 
@@ -218,6 +236,7 @@ export async function login(req: LoginRequest): Promise<TokenPair> {
         const pair = await rest.post<TokenPair, LoginRequest>('/auth/login', req);
         setToken(pair.access_token);
         setRefreshToken(pair.refresh_token);
+        setDisplayName(pair.display_name);
         return pair;
     } catch (err) {
         mapError(err, 'login');
@@ -275,6 +294,27 @@ export async function changePassword(req: ChangePasswordRequest): Promise<void> 
 }
 
 /**
+ * 修改当前账号的公开展示昵称。服务端会 trim 并校验非空、最多 24 个 Unicode 字符、
+ * 不含控制字符；成功后返回生效值并覆盖本地缓存。
+ *
+ * 401 开启 REST 层的 refresh → 重试一次恢复，避免用户编辑过程中 access token 过期。
+ */
+export async function updateProfile(displayName: string): Promise<string> {
+    const header = requireAuthHeader();
+    try {
+        const res = await rest.put<UpdateProfileResponse, UpdateProfileRequest>(
+            '/auth/profile',
+            { display_name: displayName },
+            { header, recoverUnauthorized: true },
+        );
+        setDisplayName(res.display_name);
+        return res.display_name;
+    } catch (err) {
+        mapError(err, 'profile');
+    }
+}
+
+/**
  * 本地登出：仅清空 access + refresh token 与 DEK 缓存。
  * 服务端无对应端点（JWT 无状态）；如需服务端会话失效，请调用 `changePassword`。
  */
@@ -307,6 +347,7 @@ export async function loginWithWeixin(req: WeixinLoginRequest): Promise<SocialTo
         const pair = await rest.post<SocialTokenPair, WeixinLoginRequest>('/auth/weixin', req);
         setToken(pair.access_token);
         setRefreshToken(pair.refresh_token);
+        setDisplayName(pair.display_name);
         return pair;
     } catch (err) {
         mapError(err, 'weixin');
@@ -324,6 +365,7 @@ export async function loginWithApple(req: AppleLoginRequest): Promise<SocialToke
         const pair = await rest.post<SocialTokenPair, AppleLoginRequest>('/auth/apple', req);
         setToken(pair.access_token);
         setRefreshToken(pair.refresh_token);
+        setDisplayName(pair.display_name);
         return pair;
     } catch (err) {
         mapError(err, 'apple');
@@ -340,6 +382,7 @@ export async function loginWithPhone(req: PhoneLoginRequest): Promise<SocialToke
         const pair = await rest.post<SocialTokenPair, PhoneLoginRequest>('/auth/phone', req);
         setToken(pair.access_token);
         setRefreshToken(pair.refresh_token);
+        setDisplayName(pair.display_name);
         return pair;
     } catch (err) {
         mapError(err, 'phone');
@@ -359,6 +402,7 @@ export async function loginWithGoogle(req: GoogleLoginRequest): Promise<SocialTo
         const pair = await rest.post<SocialTokenPair, GoogleLoginRequest>('/auth/google', req);
         setToken(pair.access_token);
         setRefreshToken(pair.refresh_token);
+        setDisplayName(pair.display_name);
         return pair;
     } catch (err) {
         mapError(err, 'google');

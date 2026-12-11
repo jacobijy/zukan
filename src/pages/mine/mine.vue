@@ -31,7 +31,7 @@
                 </view>
             </view>
             <view class="min-w-0 flex-1">
-                <text v-if="loggedIn" class="block text-[20px] font-bold leading-6 tracking-[-0.03em] text-[#24262b]">{{ t('mine.trainer') }}</text>
+                <text v-if="loggedIn" class="block truncate text-[20px] font-bold leading-6 tracking-[-0.03em] text-[#24262b]">{{ displayName || t('mine.trainer') }}</text>
                 <text v-else class="block text-[20px] font-bold leading-6 tracking-[-0.03em] text-[#24262b]">{{ t('mine.loggedOut') }}</text>
                 <text class="mt-1 block text-[12px] font-semibold leading-4 text-[#8d929c]">
                     {{ loggedIn ? t('mine.loggedInHint') : t('mine.loggedOutHint') }}
@@ -100,6 +100,7 @@ import { authGate } from '@/services/session/authGate';
 import { detectPlatform } from '@/infra/platform';
 import { selectVisibleProviders } from '@/services/platform/providerConfig';
 import { AvatarError, clearAvatar, DEFAULT_AVATAR, getAvatar, GUEST_AVATAR, pickAvatar } from '@/services/profile/avatar';
+import { getDisplayName } from '@/services/profile/displayName';
 import { notifySessionChange } from '@/services/session/sessionChange';
 import { usePokemonStore } from '@/store/pokemon';
 import { useI18n } from 'vue-i18n';
@@ -130,6 +131,7 @@ const showLogin = computed({
 });
 
 const loggedIn = ref(isAuthenticated());
+const displayName = ref(getDisplayName());
 /** 本机头像（data URL 或 USER_DATA_PATH 文件路径）；空 = 用默认头像。 */
 const avatarUrl = ref(getAvatar());
 /** 默认头像加载失败（资产域不可达）时回落精灵球，避免反复裂图。 */
@@ -150,6 +152,7 @@ const guestAvatarSrc = computed(() => (guestAvatarFailed.value ? '' : GUEST_AVAT
 // （用户在别处登录/登出或更换头像后切到本页也能正确反映）
 onShow(() => {
     loggedIn.value = isAuthenticated();
+    displayName.value = getDisplayName();
     avatarUrl.value = getAvatar();
     defaultAvatarFailed.value = false;
     guestAvatarFailed.value = false;
@@ -221,6 +224,7 @@ function onAvatarError(): void {
 function onLoginSuccess() {
     authGate.notifySuccess();
     loggedIn.value = true;
+    displayName.value = getDisplayName();
     uni.showToast({ title: t('mine.toastLoginSuccess'), icon: 'success' });
     // 收藏已在 LoginModal 登录成功时统一从后端刷新（loadFavorites），这里不再本地合并。
 }

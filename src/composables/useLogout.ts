@@ -6,6 +6,7 @@
  * 由页面在用户确认后调用本 composable。
  */
 import { clearSession } from '@/services/session';
+import { clearDisplayName } from '@/services/profile/displayName';
 import { clearItemIconCache, clearSpriteCache } from '@/services/resources';
 import { usePokemonStore } from '@/store/pokemon';
 import { useTeamsStore } from '@/store/teams';
@@ -17,6 +18,9 @@ export function useLogout() {
     const templatesStore = useTemplatesStore();
 
     function logout(): void {
+        // 先清展示资料，再清会话：clearSession 会同步广播会话变化，
+        // 监听方（设置页等）此刻应看到「昵称已清空」的完整状态。
+        clearDisplayName();
         clearSession();
         // sprite / 道具图是用旧 DEK 解出来的，登出后一并撤销所有 Blob URL。
         clearSpriteCache();

@@ -12,6 +12,7 @@ const zhHans = {
     common: {
         reset: '重置',
         confirm: '确定',
+        save: '保存',
         cancel: '取消',
         processing: '处理中…',
         search: '搜索…',
@@ -442,6 +443,17 @@ const zhHans = {
         lastMethodError: '账号必须至少保留一种登录方式',
         upstreamError: '第三方登录服务暂时不可用，请稍后重试',
     },
+    profile: {
+        displayName: '昵称',
+        displayNameDesc: '社区里别人看到的名字',
+        editTitle: '修改昵称',
+        editHint: '最多 {max} 个字符，改完在社区里立即生效',
+        placeholder: '输入昵称',
+        invalid: '昵称需为 1–{max} 个字符，且不含换行、制表符等控制字符',
+        authExpired: '登录已失效，请重新登录',
+        updated: '昵称已更新',
+        saveFailed: '昵称修改失败，请重试',
+    },
     language: {
         title: '语言设置',
         uiSection: '界面语言',
@@ -681,6 +693,7 @@ const en: typeof zhHans = {
     common: {
         reset: 'Reset',
         confirm: 'OK',
+        save: 'Save',
         cancel: 'Cancel',
         processing: 'Processing…',
         search: 'Search…',
@@ -1125,6 +1138,17 @@ const en: typeof zhHans = {
         confirmUnbind: 'Unlink this sign-in method?',
         lastMethodError: 'Your account must keep at least one sign-in method',
         upstreamError: 'Third-party sign-in is temporarily unavailable. Please try again later',
+    },
+    profile: {
+        displayName: 'Nickname',
+        displayNameDesc: 'The name others see in the community',
+        editTitle: 'Edit nickname',
+        editHint: 'Up to {max} characters; changes show in the community right away',
+        placeholder: 'Enter a nickname',
+        invalid: 'Use 1–{max} characters without line breaks or other control characters',
+        authExpired: 'Your session has expired. Please sign in again',
+        updated: 'Nickname updated',
+        saveFailed: 'Could not update the nickname. Please try again',
     },
     language: {
         title: 'Language',
