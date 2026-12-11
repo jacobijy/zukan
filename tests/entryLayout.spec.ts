@@ -86,7 +86,6 @@ describe('本地优先', () => {
             'teamCommunity',
             'templates',
             'stats',
-            'news',
         ]);
     });
 
@@ -107,8 +106,8 @@ describe('本地优先', () => {
         expect(featureKeys(mod)).toContain('calc');
     });
 
-    it('末四位递增段生效（1.0003 > 内置 1.0002）', async () => {
-        seedCache('1.0003', ['news', 'calc']);
+    it('末四位递增段生效（1.0004 > 内置 1.0003）', async () => {
+        seedCache('1.0004', ['news', 'calc']);
         const mod = await freshModule();
         expect(featureKeys(mod)).toEqual(['news', 'calc']);
     });
@@ -119,7 +118,7 @@ describe('本地优先', () => {
 
         await mod.ensureEntryLayoutLoaded();
 
-        expect(featureKeys(mod)).toContain('news');
+        expect(featureKeys(mod)).toContain('calc');
         expect(ctrl.requests.some((p) => p.startsWith(LAYOUT_PATH))).toBe(false);
         expect(kv.has(STORAGE_KEY)).toBe(false);
     });
@@ -162,7 +161,7 @@ describe('版本不一致才下载', () => {
     });
 
     it('版本一致：只探测版本，不请求完整布局', async () => {
-        ctrl.version = '1.0002';
+        ctrl.version = '1.0003';
         const mod = await freshModule();
 
         await mod.ensureEntryLayoutLoaded();

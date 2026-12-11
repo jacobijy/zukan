@@ -369,6 +369,7 @@ const zhHans = {
     features: {
         title: '其他功能',
         sectionTools: '常用工具',
+        sectionNews: '资讯',
         calc: { title: '伤害计算器', desc: '计算技能伤害、克制关系与实战收益。', meta: '对战' },
         statcalc: { title: '能力值计算器', desc: '按等级、个体值、努力值与性格推算实际能力。', meta: '养成' },
         simulate: { title: '对战模拟器', desc: '用研究记录的方式复盘宝可梦对战场景。', meta: '沙盘' },
@@ -1036,6 +1037,7 @@ const en: typeof zhHans = {
     features: {
         title: 'More features',
         sectionTools: 'Tools',
+        sectionNews: 'News',
         calc: {
             title: 'Damage calculator',
             desc: 'Calculate move damage, type matchups and battle value.',

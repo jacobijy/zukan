@@ -1,11 +1,12 @@
 {
-    "version": "1.0002",
+    "version": "1.0003",
     "features": [
         {
             "key": "tools",
             "labelKey": "features.sectionTools",
-            "rows": ["calc", "statcalc", "simulate", "teams", "teamCommunity", "templates", "stats", "news"]
-        }
+            "rows": ["calc", "statcalc", "simulate", "teams", "teamCommunity", "templates", "stats"]
+        },
+        { "key": "news", "labelKey": "features.sectionNews", "rows": ["news"] }
     ],
     "data": [
         {
@@ -13,7 +14,6 @@
             "labelKey": "data.sectionOverview",
             "rows": ["pokemon", "types", "moves", "abilities", "items", "eggGroups"]
         },
-        { "key": "battle", "labelKey": "data.sectionBattle", "rows": ["battleMeta"] },
-        { "key": "news", "labelKey": "data.sectionNews", "rows": ["news"] }
+        { "key": "battle", "labelKey": "data.sectionBattle", "rows": ["battleMeta"] }
     ]
 }

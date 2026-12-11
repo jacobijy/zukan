@@ -68,7 +68,7 @@ tools/                         # 数据处理脚本（python / typescript）
 | 属性/招式/特性/道具/蛋组图鉴 | `pages/archive/*` | 资料中心五个栏目，列表页 + 详情页共 10 个（`types`/`type-detail`、`moves`/`move-detail`、`abilities`/`ability-detail`、`items`/`item-detail`、`egg-groups`/`egg-group-detail`）；数据流见 [../features/archive.md](../features/archive.md) |
 | 开发者工具 | `pages/devtools/devtools` | **dev-only 子页**（我的 → 开发者工具）：资源探测器（取密文 → 解密 → 显示，绕开缓存）、文本浏览（走 resourceManager）、伤害矩阵（批量核对计算引擎倍率）。门禁 `import.meta.env.DEV`，实现体动态 import，正式构建被 Rollup 剔除。见 [../security/encryption-pipeline.md](../security/encryption-pipeline.md) 6.0 / 6.0.1、[../features/calc-engine.md](../features/calc-engine.md) 伤害矩阵 |
 | 对战数据 | `pages/meta/meta`、`pages/meta/pokemon-meta` | 子页 ×2（资料中心 → 对战详情）：使用率排行榜（上游只给名次无 %）+ 对战配置（选用率 / SP 加点 / 队友）；明文公开 JSON，见 [../data/battle-usage.md](../data/battle-usage.md)、[../features/metagame-usage.md](../features/metagame-usage.md) |
-| 游戏新闻 | `pages/news/news`、`pages/news/news-detail` | 子页 ×2（资料中心「资讯」/ 功能页签）：三款作品的官方新闻存档，列表分页 + 小程序内嵌正文；见 [../features/news.md](../features/news.md) |
+| 游戏新闻 | `pages/news/news`、`pages/news/news-detail` | 子页 ×2（功能页签「资讯」分区）：三款作品的官方新闻存档，列表分页 + 小程序内嵌正文；见 [../features/news.md](../features/news.md) |
 | 我的队伍 | `pages/teams/teams`、`pages/teams/team-edit` | 子页 ×2（**功能页签**进入）：队伍 CRUD + 完整组队器；payload 对后端不透明、只存稳定 id，写前 `confirmLogin()`；普通 JSON 不涉 DEK，见 [../data/teams.md](../data/teams.md)、[../features/teams.md](../features/teams.md) |
 | 队伍广场 / 公开详情 | `pages/community/teams`、`pages/community/team-detail` | 子页 ×2（功能页签）：公开快照浏览、评分与评论；见 [../data/team-community.md](../data/team-community.md)、[../features/team-community.md](../features/team-community.md) |
 | 我的模板 | `pages/templates/templates`、`pages/templates/template-edit` | 子页 ×2（功能页签）：个人配置模板列表 + 双模式编辑；见 [../data/templates.md](../data/templates.md) |
@@ -76,7 +76,7 @@ tools/                         # 数据处理脚本（python / typescript）
 **导航枢纽入口卡片**：条目内容（标题 / 描述 / 图标 / 跳转）统一由
 `src/constants/entryConfig.ts` 的注册表 `ENTRY_REGISTRY` 管理，只定义一次；
 分区组成与条目顺序来自布局文件 `src/static/config/entry-layout.json`（按 key 引用条目，
-自由组合，如 `news` 同时进功能列表与资料页「资讯」分区）。布局采用**版本共识**：
+自由组合，如功能页把 `news` 单列为「资讯」分区）。布局采用**版本共识**：
 程序包内置一份 + 本地缓存，启动时只探测服务器资源的版本文件
 （主域公开 JSON `/assets/config/entry-layout.version.json`，不随资产 release 迁移），
 版本不一致才下载完整布局并落盘，
