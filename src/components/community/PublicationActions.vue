@@ -48,7 +48,7 @@
                 >
                     {{ t('community.unpublish') }}
                 </button>
-                <button v-else class="pub-actions__btn pub-actions__btn--primary" @click="askPublish">
+                <button v-else class="pub-actions__btn pub-actions__btn--primary" :disabled="!publishable" @click="askPublish">
                     {{ t('community.republish') }}
                 </button>
             </view>

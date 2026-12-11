@@ -1,11 +1,15 @@
 <template>
     <view class="comment-composer">
         <text class="comment-composer__label">{{ t('community.comments') }}</text>
+        <!--
+            maxlength=-1：不按 UTF-16 码元截断。上限由下方码点计数与
+            validateCommentContent 控制（emoji 占 2 个码元，500 码元 ≈ 250 个 emoji）。
+        -->
         <textarea
             v-model="text"
             class="comment-composer__input"
             :placeholder="t('community.commentPlaceholder')"
-            :maxlength="500"
+            :maxlength="-1"
             :disabled="saving"
             auto-height
         />

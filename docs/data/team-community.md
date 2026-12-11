@@ -169,6 +169,22 @@ hot = q * (1 + ln(1 + h))
 - `is_team_author` 用于在 UI 标注「作者」。
 - 内容为纯文本，禁止富文本 / HTML 渲染。
 
+### 前端语义（详情页与评论）
+
+- **详情失败分两类**：`404` → `detailError = 'not-found'`，显示「不存在 / 已下架」；
+  其他错误 → `'load-failed'`，显示「加载失败 + 重试」（`openTeam(id, true)`）。
+- **评论首屏失败**：`comments[id].error = true` 且 `loaded = false`，页面显示
+  「加载失败 + 重试」，不伪装成「还没有评论」，也不显示编辑器；重试（`loadComments(id, true)`）
+  先清 error。分页失败只 warn，不把已加载列表换成错误态。
+- **自己的评论始终可见**：`viewer_comment` 可能不在当前分页。前端把它合并进传给
+  `CommentList` 的列表（当前页已有同 id 时不重复），按 `updatedAt` 降序插入，
+  因此编辑 / 删除入口对自己始终可用。
+- **长度按 Unicode 码点**：`textarea` 不设 `maxlength`（`-1`），避免 emoji 被按
+  UTF-16 码元截断；上限由码点计数与 `validateCommentContent` 控制（1..500 码点），
+  后端仍是最终闸门。
+- **发布状态请求代数**：`loadPublication` 的迟到 GET 不覆盖刚写入的 POST 结果；
+  「重新发布」按钮在队伍不可发布（未保存 / 无成员）时禁用，与首次发布一致。
+
 ### 评分
 
 `PUT /community/teams/:id/rating`

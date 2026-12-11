@@ -27,6 +27,13 @@
                 </view>
             </view>
 
+            <view v-else-if="loadFailed" class="detail-body">
+                <view class="detail-state">
+                    <text class="detail-state__title">{{ t('common.loadFailed') }}</text>
+                    <button class="detail-state__btn" @click="retryLoad">{{ t('common.retry') }}</button>
+                </view>
+            </view>
+
             <view v-else-if="notFound || !team" class="detail-body">
                 <view class="detail-state">
                     <text class="detail-state__title">{{ t('community.notFound') }}</text>
@@ -83,23 +90,29 @@
                     </text>
 
                     <template v-if="authed">
-                        <CommentComposer
-                            v-if="showComposer"
-                            :initial-content="editingContent"
-                            :editing="editing"
-                            :saving="commentSaving"
-                            :error="commentError"
-                            @save="onSaveComment"
-                            @cancel="cancelEdit"
-                        />
-                        <CommentList
-                            :comments="commentItems"
-                            :next-cursor="commentNextCursor"
-                            :loading="commentLoading"
-                            @edit="startEdit"
-                            @delete="onDeleteComment"
-                            @load-more="loadMoreComments"
-                        />
+                        <view v-if="commentFailed" class="detail-state">
+                            <text class="detail-state__desc">{{ t('common.loadFailed') }}</text>
+                            <button class="detail-state__btn" @click="retryComments">{{ t('common.retry') }}</button>
+                        </view>
+                        <template v-else>
+                            <CommentComposer
+                                v-if="showComposer"
+                                :initial-content="editingContent"
+                                :editing="editing"
+                                :saving="commentSaving"
+                                :error="commentError"
+                                @save="onSaveComment"
+                                @cancel="cancelEdit"
+                            />
+                            <CommentList
+                                :comments="commentItems"
+                                :next-cursor="commentNextCursor"
+                                :loading="commentLoading"
+                                @edit="startEdit"
+                                @delete="onDeleteComment"
+                                @load-more="loadMoreComments"
+                            />
+                        </template>
                     </template>
                     <LoginCommentGate v-else :comment-count="team.commentCount" @login="openLogin" />
                 </view>
@@ -146,6 +159,8 @@ const authed = ref(isAuthenticated());
 const team = computed(() => (teamId.value ? store.details[teamId.value] : undefined));
 const loading = computed(() => !!teamId.value && !!store.detailLoading[teamId.value] && !team.value);
 const notFound = computed(() => (teamId.value ? store.detailError[teamId.value] === 'not-found' : false));
+/** 网络 / 服务端错误：与「不存在」分开，提供重试 */
+const loadFailed = computed(() => (teamId.value ? store.detailError[teamId.value] === 'load-failed' : false));
 
 const isOwner = computed(() => team.value?.viewer?.isOwner === true);
 const canRate = computed(() => authed.value && !isOwner.value);
@@ -173,10 +188,23 @@ const timeText = computed(() => {
 
 // ── 评论状态 ──
 const commentState = computed(() => (teamId.value ? store.comments[teamId.value] : undefined));
-const commentItems = computed(() => commentState.value?.items ?? []);
+/**
+ * 自己的评论可能不在当前分页里（服务端单独下发 viewerComment）。把它按 updatedAt
+ * 降序合并进列表，保证自己的评论始终可见、可编辑 / 删除。
+ */
+const commentItems = computed<CommunityComment[]>(() => {
+    const items = commentState.value?.items ?? [];
+    const mine = commentState.value?.viewerComment;
+    if (!mine || items.some((c) => c.id === mine.id)) return items;
+    return [...items, mine].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+});
 const commentNextCursor = computed(() => commentState.value?.nextCursor ?? null);
 const commentLoading = computed(() => commentState.value?.loading ?? false);
 const viewerComment = computed<CommunityComment | null>(() => commentState.value?.viewerComment ?? null);
+/** 首屏评论加载失败：显示错误 + 重试，而不是伪装成「还没有评论」 */
+const commentFailed = computed(
+    () => !!commentState.value && !commentState.value.loaded && commentState.value.error,
+);
 
 const editing = ref(false);
 const editingContent = computed(() => (editing.value ? (viewerComment.value?.content ?? '') : ''));
@@ -193,6 +221,18 @@ onLoad(async (options) => {
     await store.openTeam(id);
     if (authed.value) void store.loadComments(id);
 });
+
+/** 详情加载失败后的重试：成功后再补拉评论。 */
+async function retryLoad(): Promise<void> {
+    if (!teamId.value) return;
+    const loaded = await store.openTeam(teamId.value, true);
+    if (loaded && authed.value) void store.loadComments(teamId.value, true);
+}
+
+/** 评论首屏失败后的重试（force，清除 error）。 */
+function retryComments(): void {
+    if (teamId.value) void store.loadComments(teamId.value, true);
+}
 
 // ── 登录 ──
 const showLogin = computed({
